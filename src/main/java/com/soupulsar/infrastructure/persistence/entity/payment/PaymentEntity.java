@@ -41,6 +41,7 @@ public class PaymentEntity {
     private UUID clientId;
 
     private String externalPaymentId;
+    private String paymentLink;
 
     @Embedded
     private PaymentAmountsEmbeddable paymentAmounts;

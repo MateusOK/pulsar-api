@@ -126,9 +126,10 @@ public class UseCaseConfig {
 
     @Bean
     public UpdateUserProfileUseCase updateUserProfileUseCase(ClientProfileRepository clientProfileRepository,
+                                                             SpecialistProfileRepository specialistProfileRepository,
                                                              UserRepository userRepository,
                                                              SecurityUtils securityUtils) {
-        return new UpdateUserProfileUseCase(userRepository, clientProfileRepository, securityUtils);
+        return new UpdateUserProfileUseCase(securityUtils, userRepository, clientProfileRepository, specialistProfileRepository);
     }
 
     @Bean
@@ -143,8 +144,11 @@ public class UseCaseConfig {
 
     @Bean
     public CreatePaymentUseCase createPaymentUseCase(PaymentRepository paymentRepository, PaymentSplitRuleRepository paymentSplitRuleRepository,
-                                         SpecialistProfileRepository specialistProfileRepository, UserRepository userRepository, SessionRepository sessionRepository) {
-        return new CreatePaymentUseCase(paymentRepository, paymentSplitRuleRepository, specialistProfileRepository, userRepository, sessionRepository);
+                                         SpecialistProfileRepository specialistProfileRepository, UserRepository userRepository, SessionRepository sessionRepository,
+                                         ClientPartnerBenefitRepository benefitRepository, PartnerDiscountRepository partnerDiscountRepository,
+                                         SecurityUtils securityUtils, ProcessPaymentUseCase processPaymentUseCase) {
+        return new CreatePaymentUseCase(paymentRepository, paymentSplitRuleRepository, specialistProfileRepository, userRepository, sessionRepository,
+                benefitRepository, partnerDiscountRepository, securityUtils, processPaymentUseCase);
     }
 
     @Bean

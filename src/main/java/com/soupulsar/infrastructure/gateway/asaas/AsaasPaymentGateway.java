@@ -1,6 +1,5 @@
 package com.soupulsar.infrastructure.gateway.asaas;
 
-import com.asaas.apisdk.AsaasSdk;
 import com.asaas.apisdk.models.PaymentRefundRequestDto;
 import com.asaas.apisdk.models.PaymentSaveRequestBillingType;
 import com.asaas.apisdk.models.PaymentSaveRequestDto;
@@ -19,6 +18,7 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Component
@@ -40,6 +40,23 @@ public class AsaasPaymentGateway implements PaymentGateway {
         catch (Exception e) {
             log.error("Failed to process payment in Asaas for payment {}", payment.getId(), e);
             throw new RuntimeException("Failed to process payment in Asaas", e);
+        }
+    }
+
+    @Override
+    public Optional<ExternalPaymentResult> findPaymentByExternalReference(String externalReference) {
+        try {
+            List<com.soupulsar.infrastructure.gateway.asaas.dto.PaymentDetailResponse> matches =
+                    asaasSdk.findPaymentsByExternalReference(externalReference);
+            if (matches.size() > 1) {
+                throw new IllegalStateException("Multiple Asaas payments found for external reference " + externalReference);
+            }
+            return matches.stream()
+                    .findFirst()
+                    .map(payment -> new ExternalPaymentResult(payment.id(), payment.paymentLink()));
+        } catch (Exception e) {
+            log.error("Failed to find Asaas payment for external reference {}", externalReference, e);
+            throw new RuntimeException("Failed to find payment in Asaas by external reference", e);
         }
     }
 

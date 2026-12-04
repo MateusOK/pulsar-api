@@ -1,8 +1,12 @@
 package com.soupulsar.application.dto.request;
 
+import com.soupulsar.domain.model.enums.SpecialistType;
 import com.soupulsar.domain.model.vo.Address;
 import com.soupulsar.domain.model.vo.EmergencyContact;
+import com.soupulsar.domain.model.vo.Money;
 import jakarta.validation.constraints.Email;
+
+import java.util.List;
 
 public record UpdateUserProfileRequest(
 
@@ -11,6 +15,15 @@ public record UpdateUserProfileRequest(
         Address address,
         EmergencyContact emergencyContact,
         @Email
-        String email
+        String email,
+        String about,
+        String personalDescription,
+        String presentationVideoUrl,
+        String base64Image,
+        List<String> education,
+        List<String> clinicalSpecialties,
+        List<String> therapeuticApproaches,
+        SpecialistType specialistType,
+        Money sessionPrice
 ) {
 }
