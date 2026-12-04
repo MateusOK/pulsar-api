@@ -2,6 +2,7 @@ package com.soupulsar.infrastructure.gateway.asaas.client;
 
 import com.asaas.apisdk.AsaasSdk;
 import com.asaas.apisdk.models.CustomerSaveRequestDto;
+import com.asaas.apisdk.models.ListPaymentsParameters;
 import com.asaas.apisdk.models.PaymentRefundRequestDto;
 import com.asaas.apisdk.models.PaymentSaveRequestDto;
 import com.soupulsar.infrastructure.gateway.asaas.dto.CustomerCreateResponse;
@@ -9,6 +10,8 @@ import com.soupulsar.infrastructure.gateway.asaas.dto.PaymentCreateResponse;
 import com.soupulsar.infrastructure.gateway.asaas.dto.PaymentDetailResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
@@ -30,6 +33,25 @@ public class AsaasClientImpl implements AsaasClient {
         var response = asaasSdk.payment.createNewPayment(request);
 
         return new PaymentCreateResponse(response.getId(),  response.getInvoiceUrl());
+    }
+
+    @Override
+    public List<PaymentDetailResponse> findPaymentsByExternalReference(String externalReference) {
+        var response = asaasSdk.payment.listPayments(
+                ListPaymentsParameters.builder()
+                        .externalReference(externalReference)
+                        .limit(2L)
+                        .build()
+        );
+
+        return response.getData() == null
+                ? List.of()
+                : response.getData().stream()
+                        .map(payment -> new PaymentDetailResponse(
+                                payment.getId(),
+                                payment.getInvoiceUrl() != null ? payment.getInvoiceUrl() : payment.getPaymentLink()
+                        ))
+                        .toList();
     }
 
     @Override

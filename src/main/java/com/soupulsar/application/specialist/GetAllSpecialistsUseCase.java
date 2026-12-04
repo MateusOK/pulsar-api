@@ -50,6 +50,7 @@ public class GetAllSpecialistsUseCase {
                     user.getName(),
                     user.getAddress().getCity(),
                     user.getAddress().getState(),
+                    specialist.getRegistrationNumber(),
                     specialist.getPresentation(),
                     specialist.getSessionPrice(),
                     sessionCompletedCountMap.getOrDefault(specialist.getUserId(), 0L),

@@ -16,6 +16,7 @@ public class PaymentMapper {
                 .specialistId(payment.getSpecialistId())
                 .clientId(payment.getClientId())
                 .externalPaymentId(payment.getExternalPaymentId())
+                .paymentLink(payment.getPaymentLink())
                 .paymentAmounts(PaymentAmountsMapper.toEmbeddable(payment.getAmounts()))
                 .paymentSplit(PaymentSplitMapper.toEmbeddable(payment.getSplit()))
                 .paymentMethod(payment.getPaymentMethod())
@@ -25,21 +26,22 @@ public class PaymentMapper {
                 .build();
     }
 
-        public static Payment toModel(PaymentEntity entity) {
-            if (entity == null) return null;
+    public static Payment toModel(PaymentEntity entity) {
+        if (entity == null) return null;
 
-            return Payment.restore(
-                    entity.getId(),
-                    entity.getSessionId(),
-                    entity.getSpecialistId(),
-                    entity.getClientId(),
-                    entity.getExternalPaymentId(),
-                    PaymentAmountsMapper.toValueObject(entity.getPaymentAmounts()),
-                    PaymentSplitMapper.toValueObject(entity.getPaymentSplit()),
-                    entity.getPaymentMethod(),
-                    entity.getPaymentStatus(),
-                    entity.getPaidAt(),
-                    entity.getRefundedAt()
-            );
-        }
+        return Payment.restore(
+                entity.getId(),
+                entity.getSessionId(),
+                entity.getSpecialistId(),
+                entity.getClientId(),
+                entity.getExternalPaymentId(),
+                entity.getPaymentLink(),
+                PaymentAmountsMapper.toValueObject(entity.getPaymentAmounts()),
+                PaymentSplitMapper.toValueObject(entity.getPaymentSplit()),
+                entity.getPaymentMethod(),
+                entity.getPaymentStatus(),
+                entity.getPaidAt(),
+                entity.getRefundedAt()
+        );
+    }
 }

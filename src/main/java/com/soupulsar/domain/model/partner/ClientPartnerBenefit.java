@@ -46,6 +46,10 @@ public class ClientPartnerBenefit {
         this.active = false;
     }
 
+    public boolean isValidAt(Instant now) {
+        return active && activatedAt != null && !activatedAt.isAfter(now);
+    }
+
     private static void validateCreationParams(UUID clientId, UUID partnerId, Instant activatedAt) {
         if (clientId == null || partnerId == null) {
             throw new IllegalArgumentException("Client and Partner IDs are required");

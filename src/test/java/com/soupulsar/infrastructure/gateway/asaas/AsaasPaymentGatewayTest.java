@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import org.mockito.ArgumentCaptor;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @ExtendWith(MockitoExtension.class)
 class AsaasPaymentGatewayTest {
@@ -49,7 +51,9 @@ class AsaasPaymentGatewayTest {
 
         assertEquals("pay-123", result.externalReference());
         assertEquals("http://invoice", result.paymentUrl());
-        verify(asaasClient, times(1)).createPayment(any());
+        ArgumentCaptor<com.asaas.apisdk.models.PaymentSaveRequestDto> request = ArgumentCaptor.forClass(com.asaas.apisdk.models.PaymentSaveRequestDto.class);
+        verify(asaasClient).createPayment(request.capture());
+        assertEquals(payment.getAmounts().getFinalAmount().toDouble(), request.getValue().getValue());
     }
 
     @Test

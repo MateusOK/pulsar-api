@@ -28,4 +28,10 @@ public class ClientPartnerBenefitRepositoryImpl implements ClientPartnerBenefitR
         ClientPartnerBenefitEntity saved = jpaRepository.save(entity);
         return ClientPartnerBenefitMapper.toModel(saved);
     }
+
+    @Override
+    public java.util.List<ClientPartnerBenefit> findActiveByClientId(UUID clientId) {
+        return jpaRepository.findAllByClientIdAndActiveTrue(clientId).stream()
+                .map(ClientPartnerBenefitMapper::toModel).toList();
+    }
 }

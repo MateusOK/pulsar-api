@@ -4,6 +4,7 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 skills/system/run-workflow/SKILL.md
+.codex
 
 ### STS ###
 .apt_generated
