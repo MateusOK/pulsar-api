@@ -40,7 +40,7 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "Invalid request data")
     })
     @PostMapping
-    public ResponseEntity<ScheduleSessionResponse> scheduleSession(@RequestBody ScheduleSessionRequest request) {
+    public ResponseEntity<ScheduleSessionResponse> scheduleSession(@RequestBody @Valid ScheduleSessionRequest request) {
         ScheduleSessionResponse response = scheduleSessionUseCase.execute(request);
         return ResponseEntity.created(URI.create("/api/sessions/" + response.sessionId())).body(response);
     }

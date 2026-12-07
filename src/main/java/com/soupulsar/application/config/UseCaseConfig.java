@@ -52,8 +52,8 @@ public class UseCaseConfig {
     }
 
     @Bean
-    public ScheduleSessionUseCase scheduleSessionUseCase(SessionRepository sessionRepository, SessionAvailabilityChecker sessionAvailabilityChecker) {
-        return new ScheduleSessionUseCase(sessionRepository, sessionAvailabilityChecker);
+    public ScheduleSessionUseCase scheduleSessionUseCase(SessionRepository sessionRepository, SessionAvailabilityChecker sessionAvailabilityChecker, SecurityUtils securityUtils, UserRepository userRepository) {
+        return new ScheduleSessionUseCase(sessionRepository, sessionAvailabilityChecker, securityUtils, userRepository);
     }
 
     @Bean
