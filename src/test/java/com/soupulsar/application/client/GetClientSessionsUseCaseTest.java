@@ -325,7 +325,6 @@ class GetClientSessionsUseCaseTest {
 
     private SpecialistProfile buildSpecialistProfile(UUID userId, String registrationNumber, SpecialistType specialistType) {
         return SpecialistProfile.builder()
-                .profileId(UUID.randomUUID())
                 .userId(userId)
                 .registrationNumber(new RegistrationNumber(registrationNumber))
                 .specialistType(specialistType)

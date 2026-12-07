@@ -50,13 +50,14 @@ public class Payment {
                 .build();
     }
 
-    public static Payment restore(UUID id, UUID sessionId, UUID specialistId, UUID clientId, String externalPaymentId, PaymentAmounts amounts, PaymentSplit split, PaymentMethod paymentMethod, PaymentStatus paymentStatus, Instant paidAt, Instant refundedAt) {
+    public static Payment restore(UUID id, UUID sessionId, UUID specialistId, UUID clientId, String externalPaymentId, String paymentLink, PaymentAmounts amounts, PaymentSplit split, PaymentMethod paymentMethod, PaymentStatus paymentStatus, Instant paidAt, Instant refundedAt) {
         return Payment.builder()
                 .id(id)
                 .sessionId(sessionId)
                 .specialistId(specialistId)
                 .clientId(clientId)
                 .externalPaymentId(externalPaymentId)
+                .paymentLink(paymentLink)
                 .amounts(amounts)
                 .split(split)
                 .paymentMethod(paymentMethod)
@@ -91,8 +92,8 @@ public class Payment {
     }
 
     public void markAsFailed(){
-        if (paymentStatus != PaymentStatus.PENDING && paymentStatus != PaymentStatus.OVERDUE){
-            throw new IllegalStateException("Only PENDING payments can be marked as FAILED");
+        if (paymentStatus != PaymentStatus.CREATED && paymentStatus != PaymentStatus.PENDING && paymentStatus != PaymentStatus.OVERDUE){
+            throw new IllegalStateException("Payment cannot be marked as FAILED from status: " + paymentStatus);
         }
         this.paymentStatus = PaymentStatus.FAILED;
     }

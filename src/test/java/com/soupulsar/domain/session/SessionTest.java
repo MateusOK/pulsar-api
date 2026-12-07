@@ -1,8 +1,11 @@
 package com.soupulsar.domain.session;
 
+import com.soupulsar.domain.exceptions.InvalidSessionStateException;
 import com.soupulsar.domain.model.enums.SessionStatus;
 import com.soupulsar.domain.model.session.Session;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -52,7 +55,7 @@ class SessionTest {
     @Test
     void confirmPaymentThrowsIfNotAwaiting() {
         Session s = Session.restore(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), LocalDateTime.now(), LocalDateTime.now().plusHours(1), SessionStatus.CONFIRMED);
-        assertThrows(IllegalStateException.class, s::confirmPayment);
+        assertThrows(InvalidSessionStateException.class, s::confirmPayment);
     }
 
     @Test
@@ -68,26 +71,100 @@ class SessionTest {
         assertEquals(SessionStatus.CANCELLED, s2.getStatus());
     }
 
-    @Test
-    void cancelSessionThrowsWhenAlreadyCancelledOrCompleted() {
-        Session cancelled = Session.restore(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), LocalDateTime.now(), LocalDateTime.now().plusHours(1), SessionStatus.CANCELLED);
-        assertThrows(IllegalStateException.class, cancelled::cancelSession);
-
-        Session completed = Session.restore(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), LocalDateTime.now(), LocalDateTime.now().plusHours(1), SessionStatus.COMPLETED);
-        assertThrows(IllegalStateException.class, completed::cancelSession);
+    @ParameterizedTest
+    @EnumSource(value = SessionStatus.class, names = {"CANCELLED", "COMPLETED", "NO_SHOW"})
+    void cancelSessionThrowsFromTerminalStates(SessionStatus terminalStatus) {
+        Session session = withStatus(terminalStatus);
+        assertThrows(InvalidSessionStateException.class, session::cancelSession);
+        assertEquals(terminalStatus, session.getStatus());
     }
 
     @Test
-    void completeSessionRequiresConfirmed() {
-        Session s = Session.restore(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), LocalDateTime.now(), LocalDateTime.now().plusHours(1), SessionStatus.CONFIRMED);
-        s.completeSession();
-        assertEquals(SessionStatus.COMPLETED, s.getStatus());
+    void cancelSessionThrowsFromPendingCompletionViaRegularFlow() {
+        Session session = withStatus(SessionStatus.PENDING_COMPLETION);
+        assertThrows(InvalidSessionStateException.class, session::cancelSession);
+        assertEquals(SessionStatus.PENDING_COMPLETION, session.getStatus());
     }
 
     @Test
-    void completeSessionThrowsIfNotConfirmed() {
-        Session s = Session.scheduleSession(UUID.randomUUID(), UUID.randomUUID(), LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(1).plusHours(1));
-        assertThrows(IllegalStateException.class, s::completeSession);
+    void markAsPendingCompletionTransitionsFromConfirmed() {
+        Session session = withStatus(SessionStatus.CONFIRMED);
+        session.markAsPendingCompletion();
+        assertEquals(SessionStatus.PENDING_COMPLETION, session.getStatus());
+        assertTrue(session.isPendingCompletion());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SessionStatus.class, names = {"AWAITING_PAYMENT", "PENDING_COMPLETION", "CANCELLED", "COMPLETED", "NO_SHOW"})
+    void markAsPendingCompletionThrowsWhenNotConfirmed(SessionStatus status) {
+        Session session = withStatus(status);
+        assertThrows(InvalidSessionStateException.class, session::markAsPendingCompletion);
+        assertEquals(status, session.getStatus());
+    }
+
+    @Test
+    void completeSessionTransitionsFromPendingCompletion() {
+        Session session = withStatus(SessionStatus.PENDING_COMPLETION);
+        session.completeSession();
+        assertEquals(SessionStatus.COMPLETED, session.getStatus());
+        assertTrue(session.isCompleted());
+    }
+
+    @Test
+    void completeSessionThrowsWhenConfirmed() {
+        Session session = withStatus(SessionStatus.CONFIRMED);
+        assertThrows(InvalidSessionStateException.class, session::completeSession);
+        assertEquals(SessionStatus.CONFIRMED, session.getStatus());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SessionStatus.class, names = {"AWAITING_PAYMENT", "CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"})
+    void completeSessionThrowsWhenNotPendingCompletion(SessionStatus status) {
+        Session session = withStatus(status);
+        assertThrows(InvalidSessionStateException.class, session::completeSession);
+    }
+
+    @Test
+    void cancelPendingCompletionTransitionsToCancelled() {
+        Session session = withStatus(SessionStatus.PENDING_COMPLETION);
+        session.cancelPendingCompletion();
+        assertEquals(SessionStatus.CANCELLED, session.getStatus());
+        assertTrue(session.isCancelled());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SessionStatus.class, names = {"AWAITING_PAYMENT", "CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"})
+    void cancelPendingCompletionThrowsWhenNotPendingCompletion(SessionStatus status) {
+        Session session = withStatus(status);
+        assertThrows(InvalidSessionStateException.class, session::cancelPendingCompletion);
+    }
+
+    @Test
+    void markAsNoShowTransitionsFromPendingCompletion() {
+        Session session = withStatus(SessionStatus.PENDING_COMPLETION);
+        session.markAsNoShow();
+        assertEquals(SessionStatus.NO_SHOW, session.getStatus());
+        assertTrue(session.isNoShow());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SessionStatus.class, names = {"AWAITING_PAYMENT", "CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"})
+    void markAsNoShowThrowsWhenNotPendingCompletion(SessionStatus status) {
+        Session session = withStatus(status);
+        assertThrows(InvalidSessionStateException.class, session::markAsNoShow);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SessionStatus.class, names = {"AWAITING_PAYMENT", "PENDING_COMPLETION", "CANCELLED", "COMPLETED", "NO_SHOW"})
+    void rescheduleSessionThrowsWhenNotConfirmed(SessionStatus status) {
+        Session session = withStatus(status);
+        LocalDateTime newStart = LocalDateTime.of(2026, 5, 20, 10, 0);
+        assertThrows(InvalidSessionStateException.class, () -> session.rescheduleSession(newStart, newStart.plusHours(1)));
+    }
+
+    private static Session withStatus(SessionStatus status) {
+        LocalDateTime start = LocalDateTime.of(2026, 5, 12, 9, 0);
+        return Session.restore(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), start, start.plusHours(1), status);
     }
 
     @Test

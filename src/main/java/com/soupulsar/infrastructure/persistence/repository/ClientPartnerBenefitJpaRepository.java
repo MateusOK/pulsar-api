@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 
 public interface ClientPartnerBenefitJpaRepository extends JpaRepository<ClientPartnerBenefitEntity, UUID> {
+    java.util.List<ClientPartnerBenefitEntity> findAllByClientIdAndActiveTrue(UUID clientId);
 
     @Query("""
             SELECT benefit.partnerId

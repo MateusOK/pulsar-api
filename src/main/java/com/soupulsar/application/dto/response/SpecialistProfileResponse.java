@@ -1,6 +1,7 @@
 package com.soupulsar.application.dto.response;
 
 import com.soupulsar.domain.model.enums.SpecialistType;
+import com.soupulsar.domain.model.vo.Money;
 import lombok.Builder;
 
 import java.util.List;
@@ -11,6 +12,7 @@ public record SpecialistProfileResponse(
         String email,
         String telephone,
         SpecialistType specialistType,
+        Money sessionPrice,
         List<String> therapeuticApproaches,
         List<String> clinicalSpecialties,
         List<String> education,

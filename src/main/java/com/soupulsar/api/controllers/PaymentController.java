@@ -32,10 +32,8 @@ public class PaymentController {
     private final ProcessPaymentUseCase processPaymentUseCase;
 
     @PostMapping
-    public ResponseEntity<String> createPayment(@RequestBody CreatePaymentRequest request) {
-
-        var response = createPaymentUseCase.execute(request);
-        return ResponseEntity.ok(response.toString());
+    public ResponseEntity<PaymentProcessedResponse> createPayment(@RequestBody CreatePaymentRequest request) {
+        return ResponseEntity.ok(createPaymentUseCase.execute(request));
     }
 
     @PostMapping("/process/{paymentId}")

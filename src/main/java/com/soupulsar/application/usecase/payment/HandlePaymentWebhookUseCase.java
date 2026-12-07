@@ -10,6 +10,7 @@ import com.soupulsar.domain.repository.PaymentRepository;
 import com.soupulsar.domain.repository.WebhookEventRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -20,6 +21,7 @@ public class HandlePaymentWebhookUseCase {
     private final PaymentRepository paymentRepository;
     private final ConfirmSessionUseCase confirmSessionUseCase;
 
+    @Transactional
     public void execute(String externalEventId, String externalPaymentId, GatewayPaymentEvent event, List<AsaasWebhookRequest.Refund> refunds) {
 
         if (externalEventId == null || externalEventId.isEmpty()){

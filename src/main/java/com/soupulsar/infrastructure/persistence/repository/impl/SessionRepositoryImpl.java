@@ -140,4 +140,22 @@ public class SessionRepositoryImpl implements SessionRepository {
         }
         return jpaRepository.existsByClientIdAndSpecialistIdAndStatus(clientId, specialistId, SessionStatus.COMPLETED);
     }
+
+    @Override
+    public List<Session> findConfirmedSessionsEndedBefore(LocalDateTime referenceTime) {
+        return jpaRepository.findByStatusAndEndAtLessThanEqual(SessionStatus.CONFIRMED, referenceTime)
+                .stream()
+                .map(SessionMapper::toModel)
+                .toList();
+    }
+
+    @Override
+    public boolean markAsPendingCompletionIfConfirmed(UUID sessionId, LocalDateTime referenceTime) {
+        return jpaRepository.updateStatusIfMatchesAndEndedBefore(
+                sessionId,
+                SessionStatus.CONFIRMED,
+                SessionStatus.PENDING_COMPLETION,
+                referenceTime
+        ) == 1;
+    }
 }

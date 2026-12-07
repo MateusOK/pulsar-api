@@ -5,12 +5,15 @@ import com.soupulsar.application.dto.response.ScheduleSessionResponse;
 import com.soupulsar.application.session.RescheduleSessionUseCase;
 import com.soupulsar.application.session.shared.SessionAvailabilityChecker;
 import com.soupulsar.application.utils.SecurityUtils;
+import com.soupulsar.domain.event.SessionRescheduledEvent;
 import com.soupulsar.domain.exceptions.SessionNotFoundException;
 import com.soupulsar.domain.model.enums.SessionStatus;
 import com.soupulsar.domain.model.session.Session;
 import com.soupulsar.domain.repository.SessionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -31,6 +34,7 @@ class RescheduleSessionUseCaseTest {
     private SecurityUtils securityUtils;
     private SessionRepository sessionRepository;
     private SessionAvailabilityChecker sessionAvailabilityChecker;
+    private ApplicationEventPublisher eventPublisher;
     private RescheduleSessionUseCase useCase;
 
     @BeforeEach
@@ -38,7 +42,8 @@ class RescheduleSessionUseCaseTest {
         securityUtils = mock(SecurityUtils.class);
         sessionRepository = mock(SessionRepository.class);
         sessionAvailabilityChecker = mock(SessionAvailabilityChecker.class);
-        useCase = new RescheduleSessionUseCase(securityUtils, sessionRepository, sessionAvailabilityChecker);
+        eventPublisher = mock(ApplicationEventPublisher.class);
+        useCase = new RescheduleSessionUseCase(securityUtils, sessionRepository, sessionAvailabilityChecker, eventPublisher);
     }
 
     @Test
@@ -67,6 +72,15 @@ class RescheduleSessionUseCaseTest {
         assertEquals(newEnd, session.getEndAt());
         verify(sessionAvailabilityChecker).validate(specialistId, newStart, newEnd, sessionId);
         verify(sessionRepository).save(session);
+
+        ArgumentCaptor<SessionRescheduledEvent> captor = ArgumentCaptor.forClass(SessionRescheduledEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        SessionRescheduledEvent event = captor.getValue();
+        assertEquals(sessionId, event.sessionId());
+        assertEquals(clientId, event.clientId());
+        assertEquals(originalStart, event.previousStartAt());
+        assertEquals(newStart, event.newStartAt());
+        assertEquals(newEnd, event.newEndAt());
     }
 
     @Test
@@ -91,6 +105,7 @@ class RescheduleSessionUseCaseTest {
         assertThrows(IllegalArgumentException.class, () -> useCase.execute(request));
         verify(sessionAvailabilityChecker, never()).validate(any(), any(), any(), any());
         verify(sessionRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -132,5 +147,6 @@ class RescheduleSessionUseCaseTest {
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> useCase.execute(request));
         assertEquals("The requested time slot overlaps with another session.", ex.getMessage());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 }

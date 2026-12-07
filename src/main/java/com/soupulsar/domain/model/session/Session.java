@@ -1,5 +1,6 @@
 package com.soupulsar.domain.model.session;
 
+import com.soupulsar.domain.exceptions.InvalidSessionStateException;
 import com.soupulsar.domain.model.enums.SessionStatus;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -45,21 +46,24 @@ public class Session {
 
     public void confirmPayment() {
         if (this.status != SessionStatus.AWAITING_PAYMENT) {
-            throw new IllegalStateException("Payment can only be confirmed for sessions awaiting payment.");
+            throw new InvalidSessionStateException("Payment can only be confirmed for sessions awaiting payment.");
         }
         this.status = SessionStatus.CONFIRMED;
     }
 
     public void cancelSession() {
-        if (this.status == SessionStatus.CANCELLED || this.status == SessionStatus.COMPLETED) {
-            throw new IllegalStateException("Session cannot be cancelled. It may have already started or is too close to the start time.");
+        if (this.status == SessionStatus.CANCELLED
+                || this.status == SessionStatus.COMPLETED
+                || this.status == SessionStatus.NO_SHOW
+                || this.status == SessionStatus.PENDING_COMPLETION) {
+            throw new InvalidSessionStateException("Session cannot be cancelled from status: " + this.status);
         }
         this.status = SessionStatus.CANCELLED;
     }
 
     public void rescheduleSession(LocalDateTime newStartAt, LocalDateTime newEndAt) {
         if (status != SessionStatus.CONFIRMED) {
-            throw new IllegalStateException("Session cannot be rescheduled.");
+            throw new InvalidSessionStateException("Session cannot be rescheduled from status: " + this.status);
         }
 
         if (!newEndAt.isAfter(newStartAt)) {
@@ -69,11 +73,32 @@ public class Session {
         this.endAt = newEndAt;
     }
 
-    public void completeSession() {
+    public void markAsPendingCompletion() {
         if (this.status != SessionStatus.CONFIRMED) {
-            throw new IllegalStateException("Only confirmed sessions can be completed.");
+            throw new InvalidSessionStateException("Only confirmed sessions can transition to pending completion.");
+        }
+        this.status = SessionStatus.PENDING_COMPLETION;
+    }
+
+    public void completeSession() {
+        if (this.status != SessionStatus.PENDING_COMPLETION) {
+            throw new InvalidSessionStateException("Only sessions pending completion can be completed.");
         }
         this.status = SessionStatus.COMPLETED;
+    }
+
+    public void cancelPendingCompletion() {
+        if (this.status != SessionStatus.PENDING_COMPLETION) {
+            throw new InvalidSessionStateException("Only sessions pending completion can be cancelled via completion.");
+        }
+        this.status = SessionStatus.CANCELLED;
+    }
+
+    public void markAsNoShow() {
+        if (this.status != SessionStatus.PENDING_COMPLETION) {
+            throw new InvalidSessionStateException("Only sessions pending completion can be marked as no show.");
+        }
+        this.status = SessionStatus.NO_SHOW;
     }
 
     public boolean overlaps(LocalDateTime startAt, LocalDateTime endAt) {
@@ -84,12 +109,24 @@ public class Session {
         return this.status == SessionStatus.AWAITING_PAYMENT;
     }
 
+    public boolean isConfirmed() {
+        return this.status == SessionStatus.CONFIRMED;
+    }
+
+    public boolean isPendingCompletion() {
+        return this.status == SessionStatus.PENDING_COMPLETION;
+    }
+
     public boolean isCompleted(){
         return this.status == SessionStatus.COMPLETED;
     }
 
     public boolean isCancelled(){
         return this.status == SessionStatus.CANCELLED;
+    }
+
+    public boolean isNoShow() {
+        return this.status == SessionStatus.NO_SHOW;
     }
 
     public boolean belongsTo(UUID clientId, UUID specialistId) {
