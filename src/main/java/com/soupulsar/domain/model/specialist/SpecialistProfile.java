@@ -16,7 +16,6 @@ import java.util.UUID;
 @AllArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public class SpecialistProfile {
 
-    private final UUID profileId;
     private final UUID userId;
     private final RegistrationNumber registrationNumber;
     private SpecialistType specialistType;
@@ -29,7 +28,6 @@ public class SpecialistProfile {
                                            SpecialistType specialistType, Money sessionPrice, String externalPayoutAccountId) {
         if (userId == null) throw new IllegalArgumentException("User ID cannot be null");
         return SpecialistProfile.builder()
-                .profileId(UUID.randomUUID())
                 .userId(userId)
                 .registrationNumber(registrationNumber)
                 .presentation(presentation)
@@ -39,9 +37,8 @@ public class SpecialistProfile {
                 .build();
     }
 
-    public static SpecialistProfile restore(UUID profileId, UUID userId, RegistrationNumber registrationNumber, Presentation presentation, String externalPayoutAccountId) {
+    public static SpecialistProfile restore(UUID userId, RegistrationNumber registrationNumber, Presentation presentation, String externalPayoutAccountId) {
         return SpecialistProfile.builder()
-                .profileId(profileId)
                 .userId(userId)
                 .registrationNumber(registrationNumber)
                 .presentation(presentation)

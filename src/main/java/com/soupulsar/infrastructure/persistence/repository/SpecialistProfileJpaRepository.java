@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface SpecialistProfileJpaRepository extends JpaRepository<SpecialistProfileEntity, Long>, JpaSpecificationExecutor<SpecialistProfileEntity> {
+public interface SpecialistProfileJpaRepository extends JpaRepository<SpecialistProfileEntity, UUID>, JpaSpecificationExecutor<SpecialistProfileEntity> {
 
     Optional<SpecialistProfileEntity> findByUserId(UUID userId);
 
