@@ -21,6 +21,11 @@ public enum SessionStatus {
     CONFIRMED,
 
     /**
+     * Session end time passed and awaits specialist completion decision.
+     */
+    PENDING_COMPLETION,
+
+    /**
      * Session cancelled by either the client or the specialist.
      */
     CANCELLED,
@@ -28,5 +33,10 @@ public enum SessionStatus {
     /**
      * Session completed successfully.
      */
-    COMPLETED
+    COMPLETED,
+
+    /**
+     * Client did not attend the scheduled session.
+     */
+    NO_SHOW
 }

@@ -3,6 +3,7 @@ package com.soupulsar.application.config;
 import com.soupulsar.application.client.GetClientNextAppointmentUseCase;
 import com.soupulsar.application.client.GetClientSessionsUseCase;
 import com.soupulsar.application.interfaces.*;
+import com.soupulsar.application.notification.*;
 import com.soupulsar.application.partner.*;
 import com.soupulsar.application.review.CreateReviewUseCase;
 import com.soupulsar.application.review.GetSpecialistReviewsUseCase;
@@ -56,18 +57,23 @@ public class UseCaseConfig {
     }
 
     @Bean
-    public ConfirmSessionUseCase confirmSessionUseCase(SessionRepository sessionRepository) {
-        return new ConfirmSessionUseCase(sessionRepository);
+    public ConfirmSessionUseCase confirmSessionUseCase(SessionRepository sessionRepository, ApplicationEventPublisher eventPublisher) {
+        return new ConfirmSessionUseCase(sessionRepository, eventPublisher);
     }
 
     @Bean
-    public CancelSessionUseCase cancelSessionUseCase(SessionRepository sessionRepository, PaymentRepository paymentRepository, PaymentGateway paymentGateway, SecurityUtils securityUtils, Clock clock) {
-        return new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock);
+    public CancelSessionUseCase cancelSessionUseCase(SessionRepository sessionRepository, PaymentRepository paymentRepository, PaymentGateway paymentGateway, SecurityUtils securityUtils, Clock clock, ApplicationEventPublisher eventPublisher) {
+        return new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher);
     }
 
     @Bean
-    public CompleteSessionUseCase completeSessionUseCase(SessionRepository sessionRepository) {
-        return new CompleteSessionUseCase(sessionRepository);
+    public CompleteSessionUseCase completeSessionUseCase(SecurityUtils securityUtils, SessionRepository sessionRepository, ReviewRepository reviewRepository, ApplicationEventPublisher eventPublisher) {
+        return new CompleteSessionUseCase(securityUtils, sessionRepository, reviewRepository, eventPublisher);
+    }
+
+    @Bean
+    public RequestSessionCompletionUseCase requestSessionCompletionUseCase(SessionRepository sessionRepository, ApplicationEventPublisher eventPublisher) {
+        return new RequestSessionCompletionUseCase(sessionRepository, eventPublisher);
     }
 
     @Bean
@@ -229,8 +235,8 @@ public class UseCaseConfig {
     }
 
     @Bean
-    public RescheduleSessionUseCase rescheduleSessionUseCase(SessionRepository sessionRepository, SecurityUtils securityUtils, SessionAvailabilityChecker sessionAvailabilityChecker) {
-        return new RescheduleSessionUseCase(securityUtils, sessionRepository, sessionAvailabilityChecker);
+    public RescheduleSessionUseCase rescheduleSessionUseCase(SessionRepository sessionRepository, SecurityUtils securityUtils, SessionAvailabilityChecker sessionAvailabilityChecker, ApplicationEventPublisher eventPublisher) {
+        return new RescheduleSessionUseCase(securityUtils, sessionRepository, sessionAvailabilityChecker, eventPublisher);
     }
 
     @Bean
@@ -321,6 +327,26 @@ public class UseCaseConfig {
                 specialistProfileRepository,
                 reviewRepository
         );
+    }
+
+    @Bean
+    public GetNotificationsUseCase getNotificationsUseCase(SecurityUtils securityUtils, NotificationRepository notificationRepository) {
+        return new GetNotificationsUseCase(securityUtils, notificationRepository);
+    }
+
+    @Bean
+    public CountUnreadNotificationsUseCase countUnreadNotificationsUseCase(SecurityUtils securityUtils, NotificationRepository notificationRepository) {
+        return new CountUnreadNotificationsUseCase(securityUtils, notificationRepository);
+    }
+
+    @Bean
+    public MarkNotificationAsReadUseCase markNotificationAsReadUseCase(SecurityUtils securityUtils, NotificationRepository notificationRepository, Clock clock) {
+        return new MarkNotificationAsReadUseCase(securityUtils, notificationRepository, clock);
+    }
+
+    @Bean
+    public MarkAllNotificationsAsReadUseCase markAllNotificationsAsReadUseCase(SecurityUtils securityUtils, NotificationRepository notificationRepository, Clock clock) {
+        return new MarkAllNotificationsAsReadUseCase(securityUtils, notificationRepository, clock);
     }
 
 }

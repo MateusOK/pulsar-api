@@ -44,4 +44,8 @@ public interface SessionRepository {
     long countConflictingFutureSessionsForAvailabilityBlocks(UUID specialistId,LocalDateTime startAt, LocalDateTime endAt);
 
     boolean existsCompletedSessionByClientIdAndSpecialistId(UUID clientId, UUID specialistId);
+
+    List<Session> findConfirmedSessionsEndedBefore(LocalDateTime referenceTime);
+
+    boolean markAsPendingCompletionIfConfirmed(UUID sessionId, LocalDateTime referenceTime);
 }

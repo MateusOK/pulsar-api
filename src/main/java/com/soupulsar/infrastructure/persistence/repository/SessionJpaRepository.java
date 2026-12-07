@@ -4,6 +4,7 @@ import com.soupulsar.application.specialist.calendar.CalendarSessionResponse;
 import com.soupulsar.domain.model.enums.SessionStatus;
 import com.soupulsar.infrastructure.persistence.entity.session.SessionEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -110,4 +111,21 @@ public interface SessionJpaRepository extends JpaRepository<SessionEntity, UUID>
     long countConflictingFutureSessionsForAvailabilityBlocks(UUID specialistId, LocalDateTime startAt, LocalDateTime endAt);
 
     boolean existsByClientIdAndSpecialistIdAndStatus(UUID clientId, UUID specialistId, SessionStatus status);
+
+    List<SessionEntity> findByStatusAndEndAtLessThanEqual(SessionStatus status, LocalDateTime endAt);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE SessionEntity s
+        SET s.status = :targetStatus
+        WHERE s.sessionId = :sessionId
+          AND s.status = :expectedStatus
+          AND s.endAt <= :referenceTime
+    """)
+    int updateStatusIfMatchesAndEndedBefore(
+            @Param("sessionId") UUID sessionId,
+            @Param("expectedStatus") SessionStatus expectedStatus,
+            @Param("targetStatus") SessionStatus targetStatus,
+            @Param("referenceTime") LocalDateTime referenceTime
+    );
 }
