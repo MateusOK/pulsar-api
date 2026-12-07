@@ -4,7 +4,10 @@ import com.soupulsar.application.dto.response.SessionResponse;
 import com.soupulsar.application.interfaces.PaymentGateway;
 import com.soupulsar.application.session.CancelSessionUseCase;
 import com.soupulsar.application.utils.SecurityUtils;
+import com.soupulsar.domain.event.SessionCancelledEvent;
+import com.soupulsar.domain.exceptions.InvalidSessionStateException;
 import com.soupulsar.domain.exceptions.SessionNotFoundException;
+import com.soupulsar.domain.model.enums.SessionCancelledBy;
 import com.soupulsar.domain.model.enums.PaymentMethod;
 import com.soupulsar.domain.model.enums.PaymentStatus;
 import com.soupulsar.domain.model.enums.SessionStatus;
@@ -16,6 +19,8 @@ import com.soupulsar.domain.model.vo.PaymentSplit;
 import com.soupulsar.domain.repository.PaymentRepository;
 import com.soupulsar.domain.repository.SessionRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -56,7 +61,8 @@ class CancelSessionUseCaseTest {
         when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.of(session));
         when(paymentRepository.findBySessionId(sessionId)).thenReturn(Optional.of(payment));
 
-        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock);
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher);
         SessionResponse response = useCase.execute(sessionId);
 
         assertNotNull(response);
@@ -66,6 +72,14 @@ class CancelSessionUseCaseTest {
         verify(paymentRepository).saveAndFlush(payment);
         verify(sessionRepository).saveAndFlush(session);
         verify(paymentGateway).refundPayment("ext-123", 100.00d);
+
+        ArgumentCaptor<SessionCancelledEvent> captor = ArgumentCaptor.forClass(SessionCancelledEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        SessionCancelledEvent event = captor.getValue();
+        assertEquals(SessionCancelledBy.SPECIALIST, event.cancelledBy());
+        assertEquals(specialistId, event.cancelledByUserId());
+        assertEquals(clientId, event.clientId());
+        assertEquals(sessionId, event.sessionId());
     }
 
     @Test
@@ -86,7 +100,8 @@ class CancelSessionUseCaseTest {
         when(securityUtils.getCurrentUserId()).thenReturn(clientId);
         when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.of(session));
 
-        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock);
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher);
         SessionResponse response = useCase.execute(sessionId);
 
         assertNotNull(response);
@@ -94,6 +109,42 @@ class CancelSessionUseCaseTest {
         verify(paymentRepository, never()).findBySessionId(any());
         verify(paymentGateway, never()).refundPayment(anyString(), anyDouble());
         verify(sessionRepository).saveAndFlush(session);
+
+        ArgumentCaptor<SessionCancelledEvent> captor = ArgumentCaptor.forClass(SessionCancelledEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        SessionCancelledEvent event = captor.getValue();
+        assertEquals(SessionCancelledBy.CLIENT, event.cancelledBy());
+        assertEquals(clientId, event.cancelledByUserId());
+        assertEquals(specialistId, event.specialistId());
+    }
+
+    @Test
+    void execute_shouldRejectCancellationOfPendingCompletionSession() {
+        SessionRepository sessionRepository = mock(SessionRepository.class);
+        PaymentRepository paymentRepository = mock(PaymentRepository.class);
+        PaymentGateway paymentGateway = mock(PaymentGateway.class);
+        SecurityUtils securityUtils = mock(SecurityUtils.class);
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+
+        UUID specialistId = UUID.randomUUID();
+        UUID clientId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.of(2026, 7, 22, 10, 0);
+        Clock clock = Clock.fixed(now.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
+
+        Session session = Session.restore(sessionId, specialistId, clientId, now.minusHours(2), now.minusHours(1), SessionStatus.PENDING_COMPLETION);
+
+        when(securityUtils.getCurrentUserId()).thenReturn(specialistId);
+        when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.of(session));
+
+        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher);
+
+        assertThrows(InvalidSessionStateException.class, () -> useCase.execute(sessionId));
+        assertEquals(SessionStatus.PENDING_COMPLETION, session.getStatus());
+        verify(paymentRepository, never()).findBySessionId(any());
+        verify(paymentGateway, never()).refundPayment(anyString(), anyDouble());
+        verify(sessionRepository, never()).saveAndFlush(any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -107,7 +158,7 @@ class CancelSessionUseCaseTest {
         UUID sessionId = UUID.randomUUID();
         when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.empty());
 
-        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock);
+        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, mock(ApplicationEventPublisher.class));
 
         assertThrows(SessionNotFoundException.class, () -> useCase.execute(sessionId));
     }
@@ -131,9 +182,11 @@ class CancelSessionUseCaseTest {
         when(securityUtils.getCurrentUserId()).thenReturn(anotherUserId);
         when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.of(session));
 
-        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock);
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher);
 
         assertThrows(IllegalArgumentException.class, () -> useCase.execute(sessionId));
         verify(sessionRepository, never()).saveAndFlush(any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 }

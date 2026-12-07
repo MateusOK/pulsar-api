@@ -1,0 +1,10 @@
+package com.soupulsar.domain.model.enums;
+
+public enum NotificationType {
+    SESSION_SCHEDULED,
+    SESSION_RESCHEDULED,
+    SESSION_CANCELLED_BY_SPECIALIST,
+    SESSION_CANCELLED_BY_CLIENT,
+    SESSION_COMPLETION_REQUESTED,
+    SESSION_REVIEW_REQUESTED
+}
