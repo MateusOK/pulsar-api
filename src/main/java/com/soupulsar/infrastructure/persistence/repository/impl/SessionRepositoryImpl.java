@@ -158,4 +158,14 @@ public class SessionRepositoryImpl implements SessionRepository {
                 referenceTime
         ) == 1;
     }
+
+    @Override
+    public boolean markAsCompletedIfConfirmed(UUID sessionId, LocalDateTime referenceTime) {
+        return jpaRepository.updateStatusIfMatchesAndEndedBefore(
+                sessionId,
+                SessionStatus.CONFIRMED,
+                SessionStatus.COMPLETED,
+                referenceTime
+        ) == 1;
+    }
 }

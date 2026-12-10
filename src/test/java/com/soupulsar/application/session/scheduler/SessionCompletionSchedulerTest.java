@@ -1,6 +1,7 @@
 package com.soupulsar.application.session.scheduler;
 
 import com.soupulsar.application.session.RequestSessionCompletionUseCase;
+import com.soupulsar.application.session.CompleteSessionUseCase;
 import com.soupulsar.domain.model.enums.SessionStatus;
 import com.soupulsar.domain.model.session.Session;
 import com.soupulsar.domain.repository.SessionRepository;
@@ -26,18 +27,20 @@ class SessionCompletionSchedulerTest {
 
     private SessionRepository sessionRepository;
     private RequestSessionCompletionUseCase requestSessionCompletionUseCase;
+    private CompleteSessionUseCase completeSessionUseCase;
     private SessionCompletionScheduler scheduler;
 
     @BeforeEach
     void setUp() {
         sessionRepository = mock(SessionRepository.class);
         requestSessionCompletionUseCase = mock(RequestSessionCompletionUseCase.class);
+        completeSessionUseCase = mock(CompleteSessionUseCase.class);
         Clock clock = Clock.fixed(NOW.atZone(SAO_PAULO).toInstant(), SAO_PAULO);
-        scheduler = new SessionCompletionScheduler(sessionRepository, requestSessionCompletionUseCase, clock);
+        scheduler = new SessionCompletionScheduler(sessionRepository, requestSessionCompletionUseCase, completeSessionUseCase, clock);
     }
 
     @Test
-    void shouldQueryUsingClockTimeAndRequestCompletionForEachEndedSession() {
+    void shouldQueryUsingClockTimeAndCompleteEachEndedSessionDirectly() {
         Session first = confirmedSession(NOW.minusHours(2));
         Session second = confirmedSession(NOW.minusHours(1));
         when(sessionRepository.findConfirmedSessionsEndedBefore(NOW)).thenReturn(List.of(first, second));
@@ -45,8 +48,9 @@ class SessionCompletionSchedulerTest {
         scheduler.processEndedSessions();
 
         verify(sessionRepository).findConfirmedSessionsEndedBefore(NOW);
-        verify(requestSessionCompletionUseCase).execute(first, NOW);
-        verify(requestSessionCompletionUseCase).execute(second, NOW);
+        verify(completeSessionUseCase).completeAutomatically(first, NOW);
+        verify(completeSessionUseCase).completeAutomatically(second, NOW);
+        verify(requestSessionCompletionUseCase, never()).execute(any(), any());
     }
 
     @Test
@@ -55,6 +59,7 @@ class SessionCompletionSchedulerTest {
 
         scheduler.processEndedSessions();
 
+        verify(completeSessionUseCase, never()).completeAutomatically(any(), any());
         verify(requestSessionCompletionUseCase, never()).execute(any(), any());
     }
 
@@ -63,12 +68,13 @@ class SessionCompletionSchedulerTest {
         Session failing = confirmedSession(NOW.minusHours(2));
         Session succeeding = confirmedSession(NOW.minusHours(1));
         when(sessionRepository.findConfirmedSessionsEndedBefore(NOW)).thenReturn(List.of(failing, succeeding));
-        when(requestSessionCompletionUseCase.execute(failing, NOW)).thenThrow(new RuntimeException("db error"));
+        when(completeSessionUseCase.completeAutomatically(failing, NOW)).thenThrow(new RuntimeException("db error"));
 
         scheduler.processEndedSessions();
 
-        verify(requestSessionCompletionUseCase).execute(failing, NOW);
-        verify(requestSessionCompletionUseCase).execute(succeeding, NOW);
+        verify(completeSessionUseCase).completeAutomatically(failing, NOW);
+        verify(completeSessionUseCase).completeAutomatically(succeeding, NOW);
+        verify(requestSessionCompletionUseCase, never()).execute(any(), any());
     }
 
     private Session confirmedSession(LocalDateTime start) {

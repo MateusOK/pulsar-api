@@ -67,4 +67,23 @@ class SessionRepositoryImplCompletionTest {
 
         assertFalse(repository.markAsPendingCompletionIfConfirmed(sessionId, NOW));
     }
+
+    @Test
+    void markAsCompletedIfConfirmedShouldUseConditionalUpdate() {
+        UUID sessionId = UUID.randomUUID();
+        when(jpaRepository.updateStatusIfMatchesAndEndedBefore(sessionId, SessionStatus.CONFIRMED, SessionStatus.COMPLETED, NOW))
+                .thenReturn(1);
+
+        assertTrue(repository.markAsCompletedIfConfirmed(sessionId, NOW));
+        verify(jpaRepository).updateStatusIfMatchesAndEndedBefore(sessionId, SessionStatus.CONFIRMED, SessionStatus.COMPLETED, NOW);
+    }
+
+    @Test
+    void markAsCompletedIfConfirmedShouldReturnFalseWhenSessionIsNoLongerEligible() {
+        UUID sessionId = UUID.randomUUID();
+        when(jpaRepository.updateStatusIfMatchesAndEndedBefore(sessionId, SessionStatus.CONFIRMED, SessionStatus.COMPLETED, NOW))
+                .thenReturn(0);
+
+        assertFalse(repository.markAsCompletedIfConfirmed(sessionId, NOW));
+    }
 }

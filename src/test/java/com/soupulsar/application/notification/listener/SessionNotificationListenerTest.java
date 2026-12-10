@@ -139,6 +139,20 @@ class SessionNotificationListenerTest {
     }
 
     @Test
+    void shouldDeduplicateRepeatedSessionCompletionNotifications() {
+        when(notificationRepository.saveIfAbsent(any())).thenReturn(true, false);
+        SessionCompletedEvent event = new SessionCompletedEvent(sessionId, specialistId, clientId, startAt, endAt);
+
+        listener.onSessionCompleted(event);
+        assertDoesNotThrow(() -> listener.onSessionCompleted(event));
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository, times(2)).saveIfAbsent(captor.capture());
+        assertEquals(captor.getAllValues().get(0).getDedupKey(), captor.getAllValues().get(1).getDedupKey());
+        assertEquals("SESSION_REVIEW_REQUESTED:" + sessionId + ":" + clientId, captor.getAllValues().get(0).getDedupKey());
+    }
+
+    @Test
     void shouldUseSameDedupKeyAndNotFailWhenDuplicateEventIsProcessed() {
         when(notificationRepository.saveIfAbsent(any())).thenReturn(true, false);
         SessionConfirmedEvent event = new SessionConfirmedEvent(sessionId, specialistId, clientId, startAt, endAt);
