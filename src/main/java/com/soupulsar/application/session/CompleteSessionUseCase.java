@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @RequiredArgsConstructor
@@ -63,13 +64,7 @@ public class CompleteSessionUseCase {
             case COMPLETED -> {
                 session.completeSession();
                 sessionRepository.save(session);
-                boolean hasPublishedReview = reviewRepository.existsPublishedByClientIdAndSpecialistId(
-                        session.getClientId(),
-                        session.getSpecialistId()
-                );
-                if (!hasPublishedReview) {
-                    eventPublisher.publishEvent(new SessionCompletedEvent(session));
-                }
+                publishReviewRequestIfNeeded(session);
             }
             case CANCELLED -> {
                 session.cancelPendingCompletion();
@@ -86,5 +81,24 @@ public class CompleteSessionUseCase {
         }
 
         return new SessionResponse(session);
+    }
+
+    @Transactional
+    public boolean completeAutomatically(Session session, LocalDateTime referenceTime) {
+        boolean updated = sessionRepository.markAsCompletedIfConfirmed(session.getSessionId(), referenceTime);
+        if (updated) {
+            publishReviewRequestIfNeeded(session);
+        }
+        return updated;
+    }
+
+    private void publishReviewRequestIfNeeded(Session session) {
+        boolean hasPublishedReview = reviewRepository.existsPublishedByClientIdAndSpecialistId(
+                session.getClientId(),
+                session.getSpecialistId()
+        );
+        if (!hasPublishedReview) {
+            eventPublisher.publishEvent(new SessionCompletedEvent(session));
+        }
     }
 }

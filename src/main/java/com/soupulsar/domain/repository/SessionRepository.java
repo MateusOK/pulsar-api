@@ -48,4 +48,6 @@ public interface SessionRepository {
     List<Session> findConfirmedSessionsEndedBefore(LocalDateTime referenceTime);
 
     boolean markAsPendingCompletionIfConfirmed(UUID sessionId, LocalDateTime referenceTime);
+
+    boolean markAsCompletedIfConfirmed(UUID sessionId, LocalDateTime referenceTime);
 }

@@ -24,7 +24,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -88,6 +90,49 @@ class CompleteSessionUseCaseTest {
         assertEquals(SessionStatus.COMPLETED, session.getStatus());
         verify(sessionRepository).save(session);
         verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void shouldAutomaticallyCompleteConfirmedSessionAndRequestReviewWhenNoPublishedReviewExists() {
+        Session session = sessionWithStatus(SessionStatus.CONFIRMED);
+        LocalDateTime referenceTime = LocalDateTime.of(2026, 8, 1, 15, 0);
+        when(sessionRepository.markAsCompletedIfConfirmed(sessionId, referenceTime)).thenReturn(true);
+        when(reviewRepository.existsPublishedByClientIdAndSpecialistId(clientId, specialistId)).thenReturn(false);
+
+        boolean updated = useCase.completeAutomatically(session, referenceTime);
+
+        assertTrue(updated);
+        verify(sessionRepository).markAsCompletedIfConfirmed(sessionId, referenceTime);
+        ArgumentCaptor<SessionCompletedEvent> captor = ArgumentCaptor.forClass(SessionCompletedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertEquals(sessionId, captor.getValue().sessionId());
+        assertEquals(clientId, captor.getValue().clientId());
+    }
+
+    @Test
+    void shouldNotNotifyOrProcessSessionWhenAutomaticCompletionUpdateFails() {
+        Session session = sessionWithStatus(SessionStatus.CONFIRMED);
+        LocalDateTime referenceTime = LocalDateTime.of(2026, 8, 1, 15, 0);
+        when(sessionRepository.markAsCompletedIfConfirmed(sessionId, referenceTime)).thenReturn(false);
+
+        boolean updated = useCase.completeAutomatically(session, referenceTime);
+
+        assertFalse(updated);
+        assertEquals(SessionStatus.CONFIRMED, session.getStatus());
+        verify(sessionRepository).markAsCompletedIfConfirmed(sessionId, referenceTime);
+        verifyNoInteractions(reviewRepository, eventPublisher);
+    }
+
+    @Test
+    void shouldAutomaticallyCompleteWithoutRequestingReviewWhenPublishedReviewExists() {
+        Session session = sessionWithStatus(SessionStatus.CONFIRMED);
+        LocalDateTime referenceTime = LocalDateTime.of(2026, 8, 1, 15, 0);
+        when(sessionRepository.markAsCompletedIfConfirmed(sessionId, referenceTime)).thenReturn(true);
+        when(reviewRepository.existsPublishedByClientIdAndSpecialistId(clientId, specialistId)).thenReturn(true);
+
+        assertTrue(useCase.completeAutomatically(session, referenceTime));
+
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
