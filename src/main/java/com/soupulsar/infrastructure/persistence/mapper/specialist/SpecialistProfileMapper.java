@@ -14,6 +14,7 @@ public class SpecialistProfileMapper {
 
         SpecialistProfileEntity entity = new SpecialistProfileEntity();
         entity.setUserId(specialistProfile.getUserId());
+        entity.setDateOfBirth(specialistProfile.getDateOfBirth());
         entity.setRegistrationNumber(RegistrationNumberMapper.toEmbeddable(specialistProfile.getRegistrationNumber()));
         entity.setSessionPrice(MoneyMapper.toEmbeddable(specialistProfile.getSessionPrice()));
         entity.setSpecialistType(specialistProfile.getSpecialistType());
@@ -28,6 +29,7 @@ public class SpecialistProfileMapper {
 
         return SpecialistProfile.builder()
                 .userId(entity.getUserId())
+                .dateOfBirth(entity.getDateOfBirth())
                 .registrationNumber(RegistrationNumberMapper.toValueObject(entity.getRegistrationNumber()))
                 .specialistType(entity.getSpecialistType())
                 .sessionPrice(MoneyMapper.toValueObject(entity.getSessionPrice()))

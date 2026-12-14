@@ -6,6 +6,7 @@ import com.soupulsar.domain.model.vo.EmergencyContact;
 import com.soupulsar.domain.model.vo.Money;
 import jakarta.validation.constraints.Email;
 
+import java.time.LocalDate;
 import java.util.List;
 
 public record UpdateUserProfileRequest(
@@ -24,6 +25,7 @@ public record UpdateUserProfileRequest(
         List<String> clinicalSpecialties,
         List<String> therapeuticApproaches,
         SpecialistType specialistType,
-        Money sessionPrice
+        Money sessionPrice,
+        LocalDate dateOfBirth
 ) {
 }
