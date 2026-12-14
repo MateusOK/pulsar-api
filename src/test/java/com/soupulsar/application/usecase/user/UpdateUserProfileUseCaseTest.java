@@ -17,6 +17,7 @@ import com.soupulsar.domain.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -24,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,7 +55,7 @@ class UpdateUserProfileUseCaseTest {
 
         useCase.execute(new UpdateUserProfileRequest(null, null, null, null, null,
                 "new about", null, null, null, List.of("education"),
-                List.of("specialty"), List.of("approach"), null, null));
+                List.of("specialty"), List.of("approach"), null, null, null));
 
         ArgumentCaptor<SpecialistProfile> saved = ArgumentCaptor.forClass(SpecialistProfile.class);
         verify(specialistProfileRepository).save(saved.capture());
@@ -112,7 +114,7 @@ class UpdateUserProfileUseCaseTest {
 
         useCase.execute(new UpdateUserProfileRequest(null, null, null, null, null,
                 "attempted about change", null, null, null, List.of("degree"),
-                List.of("specialty"), List.of("approach"), null, null));
+                List.of("specialty"), List.of("approach"), null, null, null));
 
         verifyNoInteractions(specialistProfileRepository);
         verify(clientProfileRepository).save(clientProfile);
@@ -186,6 +188,54 @@ class UpdateUserProfileUseCaseTest {
         verifyNoInteractions(clientProfileRepository, specialistProfileRepository, userRepository);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"CLIENT", "SPECIALIST"})
+    void updatesDateOfBirthForAdultUsers(UserRole role) {
+        UUID id = UUID.randomUUID();
+        LocalDate dateOfBirth = LocalDate.now().minusYears(18);
+        User user = mock(User.class);
+        when(user.getUserId()).thenReturn(id);
+        when(user.getRole()).thenReturn(role);
+        when(securityUtils.getCurrentUser()).thenReturn(user);
+
+        if (role == UserRole.CLIENT) {
+            ClientProfile profile = ClientProfile.restore(id, dateOfBirth.minusYears(1), null);
+            when(clientProfileRepository.findById(id)).thenReturn(Optional.of(profile));
+
+            useCase.execute(profileUpdateRequest(dateOfBirth));
+
+            verify(clientProfileRepository).save(profile);
+            verify(specialistProfileRepository, never()).save(any());
+            assertEquals(dateOfBirth, profile.getDateOfBirth());
+        } else {
+            SpecialistProfile profile = SpecialistProfile.create(id, dateOfBirth.minusYears(1), null,
+                    null, null, null, null);
+            when(specialistProfileRepository.findById(id)).thenReturn(Optional.of(profile));
+
+            useCase.execute(profileUpdateRequest(dateOfBirth));
+
+            verify(specialistProfileRepository).save(profile);
+            verify(clientProfileRepository, never()).save(any());
+            assertEquals(dateOfBirth, profile.getDateOfBirth());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"CLIENT", "SPECIALIST"})
+    void rejectsUnderageDateOfBirthForBothProfileTypes(UserRole role) {
+        LocalDate underageBirthday = LocalDate.now().minusYears(18).plusDays(1);
+        User user = mock(User.class);
+        when(user.getRole()).thenReturn(role);
+        when(securityUtils.getCurrentUser()).thenReturn(user);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> useCase.execute(profileUpdateRequest(underageBirthday)));
+
+        verify(userRepository, never()).save(any());
+        verify(clientProfileRepository, never()).save(any());
+        verify(specialistProfileRepository, never()).save(any());
+    }
+
     private void givenSpecialistProfile(UUID id, Money sessionPrice) {
         User user = mock(User.class);
         when(user.getUserId()).thenReturn(id);
@@ -202,6 +252,11 @@ class UpdateUserProfileUseCaseTest {
             Money sessionPrice
     ) {
         return new UpdateUserProfileRequest(null, null, null, null, null,
-                about, null, null, null, null, null, null, specialistType, sessionPrice);
+                about, null, null, null, null, null, null, specialistType, sessionPrice, null);
+    }
+
+    private UpdateUserProfileRequest profileUpdateRequest(LocalDate dateOfBirth) {
+        return new UpdateUserProfileRequest(null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, dateOfBirth);
     }
 }

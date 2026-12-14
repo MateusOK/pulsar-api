@@ -13,7 +13,7 @@ import java.util.UUID;
 public class ClientProfile {
 
     private final UUID userId;
-    private final LocalDate dateOfBirth;
+    private LocalDate dateOfBirth;
     private EmergencyContact emergencyContact;
     private String externalCustomerId;
 
@@ -36,6 +36,12 @@ public class ClientProfile {
                 .emergencyContact(emergencyContact)
                 .build();
     }
+
+    public void updateDateOfBirth(LocalDate dateOfBirth) {
+        if (dateOfBirth == null) throw new IllegalArgumentException("Date of birth cannot be null");
+        this.dateOfBirth = dateOfBirth;
+    }
+
     public boolean hasExternalCustomerId() {return this.externalCustomerId != null && !this.externalCustomerId.isBlank();}
 
     public void attachExternalCustomerId(String externalCustomerId) {

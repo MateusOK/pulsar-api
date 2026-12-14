@@ -1,6 +1,7 @@
 package com.soupulsar.application.usecase.user;
 
 import com.soupulsar.application.dto.request.UpdateUserProfileRequest;
+import com.soupulsar.application.utils.DateOfBirthValidator;
 import com.soupulsar.application.utils.SecurityUtils;
 import com.soupulsar.domain.model.client.ClientProfile;
 import com.soupulsar.domain.model.enums.UserRole;
@@ -28,6 +29,7 @@ public class UpdateUserProfileUseCase {
         var user = securityUtils.getCurrentUser();
 
         ensureSpecialistFieldsAllowed(user, request);
+        DateOfBirthValidator.validateAdult(request.dateOfBirth());
 
         switch (user.getRole()) {
             case SPECIALIST -> updateSpecialistProfile(user, request);
@@ -56,6 +58,9 @@ public class UpdateUserProfileUseCase {
             SpecialistProfile profile,
             UpdateUserProfileRequest request
     ) {
+        if (request.dateOfBirth() != null) {
+            profile.updateDateOfBirth(request.dateOfBirth());
+        }
         profile.updateProfessionalDetails(request.specialistType(), request.sessionPrice());
         var current = profile.getPresentation();
 
@@ -149,6 +154,9 @@ public class UpdateUserProfileUseCase {
             ClientProfile profile,
             UpdateUserProfileRequest request
     ) {
+        if (request.dateOfBirth() != null) {
+            profile.updateDateOfBirth(request.dateOfBirth());
+        }
         profile.setEmergencyContact(valueOrCurrent(
                 request.emergencyContact(),
                 profile.getEmergencyContact()

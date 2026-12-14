@@ -8,6 +8,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 
@@ -17,6 +18,7 @@ import java.util.UUID;
 public class SpecialistProfile {
 
     private final UUID userId;
+    private LocalDate dateOfBirth;
     private final RegistrationNumber registrationNumber;
     private SpecialistType specialistType;
     private Money sessionPrice;
@@ -26,9 +28,16 @@ public class SpecialistProfile {
 
     public static SpecialistProfile create(UUID userId, RegistrationNumber registrationNumber, Presentation presentation,
                                            SpecialistType specialistType, Money sessionPrice, String externalPayoutAccountId) {
+        return create(userId, null, registrationNumber, presentation, specialistType, sessionPrice, externalPayoutAccountId);
+    }
+
+    public static SpecialistProfile create(UUID userId, LocalDate dateOfBirth, RegistrationNumber registrationNumber,
+                                           Presentation presentation, SpecialistType specialistType, Money sessionPrice,
+                                           String externalPayoutAccountId) {
         if (userId == null) throw new IllegalArgumentException("User ID cannot be null");
         return SpecialistProfile.builder()
                 .userId(userId)
+                .dateOfBirth(dateOfBirth)
                 .registrationNumber(registrationNumber)
                 .presentation(presentation)
                 .specialistType(specialistType)
@@ -38,8 +47,14 @@ public class SpecialistProfile {
     }
 
     public static SpecialistProfile restore(UUID userId, RegistrationNumber registrationNumber, Presentation presentation, String externalPayoutAccountId) {
+        return restore(userId, null, registrationNumber, presentation, externalPayoutAccountId);
+    }
+
+    public static SpecialistProfile restore(UUID userId, LocalDate dateOfBirth, RegistrationNumber registrationNumber,
+                                            Presentation presentation, String externalPayoutAccountId) {
         return SpecialistProfile.builder()
                 .userId(userId)
+                .dateOfBirth(dateOfBirth)
                 .registrationNumber(registrationNumber)
                 .presentation(presentation)
                 .externalPayoutAccountId(externalPayoutAccountId)
@@ -52,6 +67,11 @@ public class SpecialistProfile {
 
     public void updatePresentation(Presentation presentation) {
         this.presentation = presentation;
+    }
+
+    public void updateDateOfBirth(LocalDate dateOfBirth) {
+        if (dateOfBirth == null) throw new IllegalArgumentException("Date of birth cannot be null");
+        this.dateOfBirth = dateOfBirth;
     }
 
     public void updateProfessionalDetails(SpecialistType specialistType, Money sessionPrice) {
