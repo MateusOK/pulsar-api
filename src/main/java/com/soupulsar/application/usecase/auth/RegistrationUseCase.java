@@ -3,6 +3,7 @@ package com.soupulsar.application.usecase.auth;
 import com.soupulsar.application.dto.request.RegistrationRequest;
 import com.soupulsar.application.dto.response.RegistrationResponse;
 import com.soupulsar.application.security.PasswordHasher;
+import com.soupulsar.application.utils.DateOfBirthValidator;
 import com.soupulsar.domain.model.client.ClientProfile;
 import com.soupulsar.domain.model.specialist.SpecialistProfile;
 import com.soupulsar.domain.model.user.User;
@@ -24,6 +25,7 @@ public class RegistrationUseCase {
 
     @Transactional
     public RegistrationResponse execute(RegistrationRequest request) {
+        DateOfBirthValidator.validateAdult(request.dateOfBirth());
 
         if(userRepository.existsByEmail(request.email()) || userRepository.existsByCpf(request.cpf())) {
             throw new IllegalArgumentException("Email or CPF already exists");
@@ -51,6 +53,7 @@ public class RegistrationUseCase {
         } else if (request.role() == UserRole.SPECIALIST) {
             SpecialistProfile specialistProfile = SpecialistProfile.create(
                     user.getUserId(),
+                    request.dateOfBirth(),
                     request.registrationNumber(),
                     request.presentation(),
                     request.specialistType(),

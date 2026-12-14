@@ -47,6 +47,7 @@ public class GetUserProfileUseCase {
                 .name(user.getName())
                 .email(user.getEmail())
                 .telephone(user.getTelephone())
+                .birthday(specialistProfile.getDateOfBirth())
                 .specialistType(specialistProfile.getSpecialistType())
                 .sessionPrice(specialistProfile.getSessionPrice())
                 .therapeuticApproaches(specialistProfile.getPresentation().getTherapeuticApproaches())

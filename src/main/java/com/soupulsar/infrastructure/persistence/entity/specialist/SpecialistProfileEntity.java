@@ -11,6 +11,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
@@ -21,6 +22,8 @@ public class SpecialistProfileEntity {
 
     @Id
     private UUID userId;
+
+    private LocalDate dateOfBirth;
 
     private String externalPayoutAccountId;
 
