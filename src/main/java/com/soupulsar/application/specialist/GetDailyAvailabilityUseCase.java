@@ -3,13 +3,17 @@ package com.soupulsar.application.specialist;
 import com.soupulsar.application.dto.response.DailyAvailabilityResponse;
 import com.soupulsar.application.dto.response.TimeSlot;
 import com.soupulsar.domain.model.availability.Availability;
+import com.soupulsar.domain.model.availability.AvailabilityBlock;
 import com.soupulsar.domain.model.session.Session;
+import com.soupulsar.domain.repository.AvailabilityBlockRepository;
 import com.soupulsar.domain.repository.AvailabilityRepository;
 import com.soupulsar.domain.repository.SessionRepository;
 import lombok.RequiredArgsConstructor;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,22 +27,33 @@ public class GetDailyAvailabilityUseCase {
 
     private final SessionRepository sessionRepository;
     private final AvailabilityRepository availabilityRepository;
+    private final AvailabilityBlockRepository availabilityBlockRepository;
+    private final Clock clock;
 
     public DailyAvailabilityResponse execute(UUID specialistId, LocalDate date) {
 
         List<Availability> availabilities = availabilityRepository.findBySpecialistIdAndDayOfWeek(specialistId, date.getDayOfWeek());
         if (availabilities.isEmpty()) return new DailyAvailabilityResponse(date, List.of());
 
-
         List<Session> sessions = sessionRepository.findBySpecialistIdAndDate(specialistId, date);
+        List<AvailabilityBlock> availabilityBlocks = availabilityBlockRepository.findAllBySpecialistId(specialistId);
 
-        List<TimeSlot> timeSlots = generateTimeSlots(availabilities, sessions);
+        List<TimeSlot> timeSlots = generateTimeSlots(availabilities, sessions, availabilityBlocks, date);
+        LocalDateTime now = LocalDateTime.now(clock);
+        timeSlots = timeSlots.stream()
+                .filter(timeSlot -> LocalDateTime.of(date, timeSlot.start()).isAfter(now))
+                .toList();
 
         return new DailyAvailabilityResponse(date, timeSlots);
     }
 
 
-    private List<TimeSlot> generateTimeSlots(List<Availability> availabilities, List<Session> sessions) {
+    private List<TimeSlot> generateTimeSlots(
+            List<Availability> availabilities,
+            List<Session> sessions,
+            List<AvailabilityBlock> availabilityBlocks,
+            LocalDate date
+    ) {
         List<TimeSlot> timeSlots = new ArrayList<>();
 
         for (Availability availability : availabilities) {
@@ -47,6 +62,12 @@ public class GetDailyAvailabilityUseCase {
             while (!current.plus(SESSION_DURATION).isAfter(availability.getEndTime())) {
                 LocalTime slotStart = current;
                 LocalTime slotEnd = current.plus(SESSION_DURATION);
+
+                LocalDateTime slotStartAt = LocalDateTime.of(date, slotStart);
+                LocalDateTime slotEndAt = LocalDateTime.of(date, slotEnd);
+                boolean isBlocked = availabilityBlocks.stream().anyMatch(block ->
+                        slotStartAt.isBefore(block.getEndsAt()) && slotEndAt.isAfter(block.getStartsAt())
+                );
 
                 boolean isBooked = sessions.stream().anyMatch(session -> {
                     LocalTime sessionStart = session.getStartAt().toLocalTime();
@@ -58,7 +79,9 @@ public class GetDailyAvailabilityUseCase {
                     return slotStart.isBefore(sessionEndWithBuffer) && slotEnd.isAfter(sessionStartWithBuffer);
                 });
 
-                timeSlots.add(new TimeSlot(slotStart, slotEnd, isBooked));
+                if (!isBlocked) {
+                    timeSlots.add(new TimeSlot(slotStart, slotEnd, isBooked));
+                }
 
                 current = slotEnd.plus(BREAK_INTERVAL);
             }
