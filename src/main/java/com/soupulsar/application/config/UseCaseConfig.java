@@ -118,8 +118,10 @@ public class UseCaseConfig {
 
     @Bean
     GetDailyAvailabilityUseCase getDailyAvailabilityUseCase(SessionRepository sessionRepository,
-                                                     AvailabilityRepository availabilityRepository) {
-        return new GetDailyAvailabilityUseCase(sessionRepository, availabilityRepository);
+                                                     AvailabilityRepository availabilityRepository,
+                                                     AvailabilityBlockRepository availabilityBlockRepository,
+                                                     Clock clock) {
+        return new GetDailyAvailabilityUseCase(sessionRepository, availabilityRepository, availabilityBlockRepository, clock);
     }
 
     @Bean
