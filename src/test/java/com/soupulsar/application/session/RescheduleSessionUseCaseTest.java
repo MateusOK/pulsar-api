@@ -10,6 +10,8 @@ import com.soupulsar.domain.exceptions.SessionNotFoundException;
 import com.soupulsar.domain.model.enums.SessionStatus;
 import com.soupulsar.domain.model.session.Session;
 import com.soupulsar.domain.repository.SessionRepository;
+import com.soupulsar.infrastructure.persistence.entity.booking.ScheduleOccupancyEntity;
+import com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -35,6 +37,7 @@ class RescheduleSessionUseCaseTest {
     private SessionRepository sessionRepository;
     private SessionAvailabilityChecker sessionAvailabilityChecker;
     private ApplicationEventPublisher eventPublisher;
+    private ScheduleOccupancyJpaRepository occupancyRepository;
     private RescheduleSessionUseCase useCase;
 
     @BeforeEach
@@ -43,7 +46,8 @@ class RescheduleSessionUseCaseTest {
         sessionRepository = mock(SessionRepository.class);
         sessionAvailabilityChecker = mock(SessionAvailabilityChecker.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
-        useCase = new RescheduleSessionUseCase(securityUtils, sessionRepository, sessionAvailabilityChecker, eventPublisher);
+        occupancyRepository = mock(ScheduleOccupancyJpaRepository.class);
+        useCase = new RescheduleSessionUseCase(securityUtils, sessionRepository, sessionAvailabilityChecker, eventPublisher, occupancyRepository);
     }
 
     @Test
@@ -63,6 +67,8 @@ class RescheduleSessionUseCaseTest {
         when(securityUtils.getCurrentUserId()).thenReturn(specialistId);
         when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.of(session));
         when(sessionRepository.save(session)).thenReturn(session);
+        ScheduleOccupancyEntity occupancy = new ScheduleOccupancyEntity();
+        when(occupancyRepository.findBySessionIdForUpdate(sessionId)).thenReturn(Optional.of(occupancy));
 
         ScheduleSessionResponse response = useCase.execute(request);
 
@@ -72,6 +78,7 @@ class RescheduleSessionUseCaseTest {
         assertEquals(newEnd, session.getEndAt());
         verify(sessionAvailabilityChecker).validate(specialistId, newStart, newEnd, sessionId);
         verify(sessionRepository).save(session);
+        verify(occupancyRepository).saveAndFlush(occupancy);
 
         ArgumentCaptor<SessionRescheduledEvent> captor = ArgumentCaptor.forClass(SessionRescheduledEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());

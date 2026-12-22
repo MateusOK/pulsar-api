@@ -10,6 +10,7 @@ import com.soupulsar.domain.model.payment.Payment;
 import com.soupulsar.domain.model.session.Session;
 import com.soupulsar.domain.repository.PaymentRepository;
 import com.soupulsar.domain.repository.SessionRepository;
+import com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -29,6 +30,7 @@ public class CancelSessionUseCase {
     private final SecurityUtils securityUtils;
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
+    private final ScheduleOccupancyJpaRepository occupancyRepository;
 
     @Transactional
     public SessionResponse execute(UUID sessionId) {
@@ -47,6 +49,10 @@ public class CancelSessionUseCase {
         }
 
         session.cancelSession();
+        occupancyRepository.findBySessionIdForUpdate(sessionId).ifPresent(occupancy -> {
+            occupancy.setStatus("CANCELLED");
+            occupancyRepository.save(occupancy);
+        });
 
         boolean shouldRefund = shouldRefund(session, requesterId, now);
 

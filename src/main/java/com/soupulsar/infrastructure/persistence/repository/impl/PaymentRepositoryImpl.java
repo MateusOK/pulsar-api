@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.time.Instant;
 
 @RequiredArgsConstructor
 @Repository
@@ -44,5 +45,25 @@ public class PaymentRepositoryImpl implements PaymentRepository {
     @Override
     public Optional<Payment> findBySessionId(UUID sessionId) {
         return paymentJpaRepository.findBySessionId(sessionId).map(PaymentMapper::toModel);
+    }
+
+    @Override
+    public Optional<Payment> findByBookingAttemptId(UUID bookingAttemptId) {
+        return paymentJpaRepository.findByBookingAttemptId(bookingAttemptId).map(PaymentMapper::toModel);
+    }
+
+    @Override
+    public Optional<Payment> findByIdForUpdate(UUID id) {
+        return paymentJpaRepository.findByIdForUpdate(id).map(PaymentMapper::toModel);
+    }
+
+    @Override
+    public Optional<Payment> findByExternalPaymentIdForUpdate(String externalPaymentId) {
+        return paymentJpaRepository.findByExternalPaymentIdForUpdate(externalPaymentId).map(PaymentMapper::toModel);
+    }
+
+    @Override
+    public boolean markExternalCreationMayHaveStarted(UUID paymentId, Instant startedAt) {
+        return paymentJpaRepository.markExternalCreationMayHaveStarted(paymentId, startedAt) == 1;
     }
 }

@@ -31,8 +31,8 @@ public class PaymentEntity {
     @Id
     private UUID id;
 
-    @Column(nullable = false)
     private UUID sessionId;
+    private UUID bookingAttemptId;
 
     @Column(nullable = false)
     private UUID specialistId;
@@ -59,6 +59,7 @@ public class PaymentEntity {
 
     private Instant paidAt;
     private Instant refundedAt;
+    private Instant externalCreationMayHaveStartedAt;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)

@@ -62,8 +62,9 @@ public class UseCaseConfig {
     }
 
     @Bean
-    public CancelSessionUseCase cancelSessionUseCase(SessionRepository sessionRepository, PaymentRepository paymentRepository, PaymentGateway paymentGateway, SecurityUtils securityUtils, Clock clock, ApplicationEventPublisher eventPublisher) {
-        return new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher);
+    public CancelSessionUseCase cancelSessionUseCase(SessionRepository sessionRepository, PaymentRepository paymentRepository, PaymentGateway paymentGateway, SecurityUtils securityUtils, Clock clock, ApplicationEventPublisher eventPublisher,
+                                                     com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository occupancyRepository) {
+        return new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher, occupancyRepository);
     }
 
     @Bean
@@ -120,8 +121,9 @@ public class UseCaseConfig {
     GetDailyAvailabilityUseCase getDailyAvailabilityUseCase(SessionRepository sessionRepository,
                                                      AvailabilityRepository availabilityRepository,
                                                      AvailabilityBlockRepository availabilityBlockRepository,
+                                                     com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository occupancyRepository,
                                                      Clock clock) {
-        return new GetDailyAvailabilityUseCase(sessionRepository, availabilityRepository, availabilityBlockRepository, clock);
+        return new GetDailyAvailabilityUseCase(sessionRepository, availabilityRepository, availabilityBlockRepository, occupancyRepository, clock);
     }
 
     @Bean
@@ -162,14 +164,18 @@ public class UseCaseConfig {
     @Bean
     public ProcessPaymentUseCase processPaymentUseCase(PaymentRepository paymentRepository, ClientProfileRepository clientProfileRepository,
                                                        SpecialistProfileRepository specialistProfileRepository, UserRepository userRepository,
-                                                       CustomerGateway customerGateway, PaymentGateway paymentGateway, SessionRepository sessionRepository) {
+                                                       CustomerGateway customerGateway, PaymentGateway paymentGateway, SessionRepository sessionRepository,
+                                                       com.soupulsar.infrastructure.persistence.repository.BookingAttemptJpaRepository bookingAttemptRepository,
+                                                       com.soupulsar.application.usecase.payment.PaymentStateService paymentStateService) {
         return new ProcessPaymentUseCase(paymentRepository, clientProfileRepository, specialistProfileRepository,userRepository,
-                customerGateway, paymentGateway, sessionRepository);
+                customerGateway, paymentGateway, sessionRepository, bookingAttemptRepository, paymentStateService);
     }
 
     @Bean
-    public HandlePaymentWebhookUseCase handlePaymentWebhookUseCase(WebhookEventRepository webhookRepository, PaymentRepository paymentRepository, ConfirmSessionUseCase confirmSessionUseCase) {
-        return new HandlePaymentWebhookUseCase(webhookRepository, paymentRepository, confirmSessionUseCase);
+    public HandlePaymentWebhookUseCase handlePaymentWebhookUseCase(WebhookEventRepository webhookRepository, PaymentRepository paymentRepository,
+                                                                   ConfirmSessionUseCase confirmSessionUseCase,
+                                                                   com.soupulsar.application.booking.ConfirmBookingAttemptUseCase confirmBookingAttemptUseCase) {
+        return new HandlePaymentWebhookUseCase(webhookRepository, paymentRepository, confirmSessionUseCase, confirmBookingAttemptUseCase);
     }
 
     @Bean
@@ -237,8 +243,9 @@ public class UseCaseConfig {
     }
 
     @Bean
-    public RescheduleSessionUseCase rescheduleSessionUseCase(SessionRepository sessionRepository, SecurityUtils securityUtils, SessionAvailabilityChecker sessionAvailabilityChecker, ApplicationEventPublisher eventPublisher) {
-        return new RescheduleSessionUseCase(securityUtils, sessionRepository, sessionAvailabilityChecker, eventPublisher);
+    public RescheduleSessionUseCase rescheduleSessionUseCase(SessionRepository sessionRepository, SecurityUtils securityUtils, SessionAvailabilityChecker sessionAvailabilityChecker, ApplicationEventPublisher eventPublisher,
+                                                             com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository occupancyRepository) {
+        return new RescheduleSessionUseCase(securityUtils, sessionRepository, sessionAvailabilityChecker, eventPublisher, occupancyRepository);
     }
 
     @Bean

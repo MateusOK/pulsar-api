@@ -7,7 +7,7 @@ spring:
         web-allow-others: true
 
   jpa:
-    show-sql: true
+    show-sql: false
 
 
 springdoc:
@@ -19,3 +19,9 @@ management:
   endpoint:
     health:
       show-details: always
+
+app:
+  scheduling:
+    payment-processing-delay-ms: 5000
+    payment-compensation-delay-ms: 15000
+    booking-expiration-delay-ms: 30000
