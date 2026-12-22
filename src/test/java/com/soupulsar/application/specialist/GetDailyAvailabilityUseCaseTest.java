@@ -9,6 +9,8 @@ import com.soupulsar.domain.model.session.Session;
 import com.soupulsar.domain.repository.AvailabilityBlockRepository;
 import com.soupulsar.domain.repository.AvailabilityRepository;
 import com.soupulsar.domain.repository.SessionRepository;
+import com.soupulsar.infrastructure.persistence.entity.booking.ScheduleOccupancyEntity;
+import com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +41,7 @@ class GetDailyAvailabilityUseCaseTest {
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
     private final AvailabilityRepository availabilityRepository = mock(AvailabilityRepository.class);
     private final AvailabilityBlockRepository availabilityBlockRepository = mock(AvailabilityBlockRepository.class);
+    private final ScheduleOccupancyJpaRepository occupancyRepository = mock(ScheduleOccupancyJpaRepository.class);
 
     private GetDailyAvailabilityUseCase useCase;
 
@@ -48,6 +51,7 @@ class GetDailyAvailabilityUseCaseTest {
                 sessionRepository,
                 availabilityRepository,
                 availabilityBlockRepository,
+                occupancyRepository,
                 FIXED_CLOCK
         );
     }
@@ -141,6 +145,7 @@ class GetDailyAvailabilityUseCaseTest {
                 sessionRepository,
                 availabilityRepository,
                 availabilityBlockRepository,
+                occupancyRepository,
                 Clock.fixed(Instant.parse("2024-06-10T02:30:00Z"), SAO_PAULO_ZONE)
         );
         givenAvailability(saoPauloToday, LocalTime.of(20, 0), LocalTime.of(21, 40));
@@ -150,11 +155,28 @@ class GetDailyAvailabilityUseCaseTest {
         assertTrue(response.slots().isEmpty());
     }
 
+    @Test
+    void shouldMarkPendingReservationAsBooked() {
+        LocalDate futureDate = TODAY.plusDays(1);
+        givenAvailability(futureDate, LocalTime.of(8, 0), LocalTime.of(10, 0));
+        ScheduleOccupancyEntity reservation = new ScheduleOccupancyEntity();
+        reservation.setStatus("RESERVED");
+        reservation.setStartAt(LocalDateTime.of(futureDate, LocalTime.of(8, 0)));
+        reservation.setEndAt(LocalDateTime.of(futureDate, LocalTime.of(8, 50)));
+        when(occupancyRepository.findActiveOverlapping(SPECIALIST_ID, futureDate.atStartOfDay(), futureDate.plusDays(1).atStartOfDay()))
+                .thenReturn(List.of(reservation));
+
+        DailyAvailabilityResponse response = useCase.execute(SPECIALIST_ID, futureDate);
+
+        assertTrue(response.slots().get(0).isBooked());
+    }
+
     private void givenAvailability(LocalDate date, LocalTime startTime, LocalTime endTime) {
         Availability availability = Availability.create(SPECIALIST_ID, date.getDayOfWeek(), startTime, endTime);
         when(availabilityRepository.findBySpecialistIdAndDayOfWeek(SPECIALIST_ID, date.getDayOfWeek()))
                 .thenReturn(List.of(availability));
         when(sessionRepository.findBySpecialistIdAndDate(SPECIALIST_ID, date)).thenReturn(List.of());
+        when(occupancyRepository.findActiveOverlapping(SPECIALIST_ID, date.atStartOfDay(), date.plusDays(1).atStartOfDay())).thenReturn(List.of());
         when(availabilityBlockRepository.findAllBySpecialistId(SPECIALIST_ID)).thenReturn(List.of());
     }
 

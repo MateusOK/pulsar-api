@@ -62,7 +62,7 @@ class CancelSessionUseCaseTest {
         when(paymentRepository.findBySessionId(sessionId)).thenReturn(Optional.of(payment));
 
         ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
-        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher);
+        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher, mock(com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository.class));
         SessionResponse response = useCase.execute(sessionId);
 
         assertNotNull(response);
@@ -101,7 +101,7 @@ class CancelSessionUseCaseTest {
         when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.of(session));
 
         ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
-        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher);
+        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher, mock(com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository.class));
         SessionResponse response = useCase.execute(sessionId);
 
         assertNotNull(response);
@@ -137,7 +137,7 @@ class CancelSessionUseCaseTest {
         when(securityUtils.getCurrentUserId()).thenReturn(specialistId);
         when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.of(session));
 
-        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher);
+        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher, mock(com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository.class));
 
         assertThrows(InvalidSessionStateException.class, () -> useCase.execute(sessionId));
         assertEquals(SessionStatus.PENDING_COMPLETION, session.getStatus());
@@ -158,7 +158,7 @@ class CancelSessionUseCaseTest {
         UUID sessionId = UUID.randomUUID();
         when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.empty());
 
-        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, mock(ApplicationEventPublisher.class));
+        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, mock(ApplicationEventPublisher.class), mock(com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository.class));
 
         assertThrows(SessionNotFoundException.class, () -> useCase.execute(sessionId));
     }
@@ -183,7 +183,7 @@ class CancelSessionUseCaseTest {
         when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.of(session));
 
         ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
-        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher);
+        CancelSessionUseCase useCase = new CancelSessionUseCase(sessionRepository, paymentRepository, paymentGateway, securityUtils, clock, eventPublisher, mock(com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository.class));
 
         assertThrows(IllegalArgumentException.class, () -> useCase.execute(sessionId));
         verify(sessionRepository, never()).saveAndFlush(any());

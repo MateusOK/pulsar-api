@@ -9,6 +9,7 @@ import com.soupulsar.domain.exceptions.SessionNotFoundException;
 import com.soupulsar.domain.model.client.ClientProfile;
 import com.soupulsar.domain.model.payment.Payment;
 import com.soupulsar.domain.model.session.Session;
+import com.soupulsar.infrastructure.persistence.repository.BookingAttemptJpaRepository;
 import com.soupulsar.domain.model.specialist.SpecialistProfile;
 import com.soupulsar.domain.model.user.User;
 import com.soupulsar.domain.repository.*;
@@ -29,6 +30,8 @@ public class ProcessPaymentUseCase {
     private final CustomerGateway customerGateway;
     private final PaymentGateway paymentGateway;
     private final SessionRepository sessionRepository;
+    private final BookingAttemptJpaRepository bookingAttemptRepository;
+    private final PaymentStateService paymentStateService;
 
     public PaymentProcessedResponse execute(UUID paymentId) {
         Payment payment = getPayment(paymentId);
@@ -77,13 +80,25 @@ public class ProcessPaymentUseCase {
                 .orElseThrow(() -> new RuntimeException("Client not found: " + payment.getClientId()));
         SpecialistProfile specialistProfile = specialistProfileRepository.findById(payment.getSpecialistId())
                 .orElseThrow(() -> new RuntimeException("Specialist not found: " + payment.getSpecialistId()));
-        Session session = sessionRepository.findBySessionId(payment.getSessionId())
-                .orElseThrow(() -> new SessionNotFoundException(payment.getSessionId()));
+        java.time.LocalDateTime appointmentStart;
+        Session existingSession = null;
+        if (payment.getSessionId() != null) {
+            existingSession = sessionRepository.findBySessionId(payment.getSessionId())
+                    .orElseThrow(() -> new SessionNotFoundException(payment.getSessionId()));
+            appointmentStart = existingSession.getStartAt();
+        } else {
+            var attempt = bookingAttemptRepository.findById(payment.getBookingAttemptId())
+                    .orElseThrow(() -> new IllegalStateException("Booking attempt not found for payment " + payment.getId()));
+            appointmentStart = attempt.getStartAt();
+        }
 
         validateSpecialistCanReceivePayments(specialistProfile);
         ensureExternalCustomerExists(user, clientProfile);
 
-        ExternalPaymentResult externalResult = processPaymentSafely(payment, clientProfile, specialistProfile, session);
+        if (!paymentStateService.markExternalCreationMayHaveStarted(payment.getId())) {
+            throw new IllegalStateException("Payment creation may already be in progress; reconcile the Asaas payment before retrying");
+        }
+        ExternalPaymentResult externalResult = processPaymentSafely(payment, clientProfile, specialistProfile, appointmentStart, existingSession);
         saveAsPending(payment, externalResult);
         log.info("Payment {} processed successfully. ExternalId: {}", payment.getId(), externalResult.externalReference());
 
@@ -110,10 +125,13 @@ public class ProcessPaymentUseCase {
             Payment payment,
             ClientProfile clientProfile,
             SpecialistProfile specialistProfile,
-            Session session
+            java.time.LocalDateTime appointmentStart,
+            Session existingSession
     ) {
         try {
-            return paymentGateway.processPayment(payment, clientProfile, specialistProfile, session);
+            return existingSession != null
+                    ? paymentGateway.processPayment(payment, clientProfile, specialistProfile, existingSession)
+                    : paymentGateway.processPayment(payment, clientProfile, specialistProfile, appointmentStart);
         } catch (RuntimeException exception) {
             markFailedIfRejectedByClient(payment, exception);
             throw exception;
@@ -122,15 +140,13 @@ public class ProcessPaymentUseCase {
 
     private void markFailedIfRejectedByClient(Payment payment, RuntimeException exception) {
         if (isConfirmedClientRejection(exception)) {
-            payment.markAsFailed();
-            paymentRepository.save(payment);
+            paymentStateService.recordDefinitiveCreationFailure(payment.getId());
             log.info("Asaas rejected creation for payment {}", payment.getId());
         }
     }
 
     private void saveAsPending(Payment payment, ExternalPaymentResult externalResult) {
-        payment.markAsPending(externalResult.externalReference(), externalResult.paymentUrl());
-        paymentRepository.save(payment);
+        paymentStateService.recordExternalPending(payment.getId(), externalResult);
     }
 
     private boolean isConfirmedClientRejection(Throwable error) {

@@ -5,6 +5,8 @@ import com.soupulsar.application.dto.request.RescheduleSessionRequest;
 import com.soupulsar.application.dto.request.ScheduleSessionRequest;
 import com.soupulsar.application.dto.response.ScheduleSessionResponse;
 import com.soupulsar.application.dto.response.SessionResponse;
+import com.soupulsar.application.booking.BookingAttemptResponse;
+import com.soupulsar.application.booking.BookingAttemptService;
 import com.soupulsar.application.session.CancelSessionUseCase;
 import com.soupulsar.application.session.CompleteSessionUseCase;
 import com.soupulsar.application.session.RescheduleSessionUseCase;
@@ -29,7 +31,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class SessionController {
 
-    private final ScheduleSessionUseCase scheduleSessionUseCase;
+    private final BookingAttemptService bookingAttemptService;
     private final CancelSessionUseCase cancelSessionUseCase;
     private final RescheduleSessionUseCase rescheduleSessionUseCase;
     private final CompleteSessionUseCase completeSessionUseCase;
@@ -40,9 +42,12 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "Invalid request data")
     })
     @PostMapping
-    public ResponseEntity<ScheduleSessionResponse> scheduleSession(@RequestBody @Valid ScheduleSessionRequest request) {
-        ScheduleSessionResponse response = scheduleSessionUseCase.execute(request);
-        return ResponseEntity.created(URI.create("/api/sessions/" + response.sessionId())).body(response);
+    public ResponseEntity<BookingAttemptResponse> scheduleSession(
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody @Valid ScheduleSessionRequest request) {
+        BookingAttemptResponse response = bookingAttemptService.startLegacyScheduleRequest(
+                request.clientId(), request.specialistId(), request.startTime(), request.endTime(), idempotencyKey);
+        return ResponseEntity.created(URI.create("/api/booking-attempts/" + response.bookingAttemptId())).body(response);
     }
 
     @Operation(summary = "Cancel a Session", description = "Cancel an existing session by its ID")

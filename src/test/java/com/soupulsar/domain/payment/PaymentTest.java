@@ -72,13 +72,14 @@ class PaymentTest {
     }
 
     @Test
-    void markAsPaidInvalidStateThrows() {
+    void webhookCanConfirmPaymentBeforeWorkerPersistsPendingState() {
         PaymentAmounts amounts = new PaymentAmounts(new Money(new BigDecimal("35.00")), Money.zero());
         PaymentSplit split = new PaymentSplit(new Money(new BigDecimal("3.50")), new Money(new BigDecimal("31.50")));
 
         Payment payment = Payment.create(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), amounts, split, PaymentMethod.DEBIT_CARD);
 
-        assertThrows(IllegalStateException.class, payment::markAsPaid);
+        payment.markAsPaid();
+        assertEquals(PaymentStatus.PAID, payment.getPaymentStatus());
     }
 
     @Test

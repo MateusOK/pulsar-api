@@ -56,8 +56,19 @@ public class PaymentController {
             return ResponseEntity.ok().build();
         }
 
-        handlePaymentWebhookUseCase.execute(request.id(), request.payment().id(), event, request.payment().refunds());
+        handlePaymentWebhookUseCase.execute(request.id(), request.payment().id(), request.payment().externalReference(),
+                request.payment().confirmedDate(), hasFinancialEventTimestamp(request) ? request.dateCreated() : null,
+                event, request.payment().refunds());
 
         return ResponseEntity.ok().build();
+    }
+
+    private boolean hasFinancialEventTimestamp(AsaasWebhookRequest request) {
+        String event = request.event() == null ? "" : request.event().trim();
+        if ("PAYMENT_CONFIRMED".equalsIgnoreCase(event)) return true;
+        // PAYMENT_RECEIVED is the immediate payment event for Pix, but for cards and
+        // bank slips it can mean later credit availability, not when the payer paid.
+        return "PAYMENT_RECEIVED".equalsIgnoreCase(event)
+                && "PIX".equalsIgnoreCase(request.payment().billingType());
     }
 }

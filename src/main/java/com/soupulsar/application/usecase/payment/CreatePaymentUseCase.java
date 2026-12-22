@@ -11,6 +11,7 @@ import com.soupulsar.domain.model.payment.Payment;
 import com.soupulsar.domain.model.payment.PaymentSplitRule;
 import com.soupulsar.domain.model.partner.PartnerDiscount;
 import com.soupulsar.domain.model.session.Session;
+import com.soupulsar.domain.model.booking.BookingAttempt;
 import com.soupulsar.domain.model.specialist.SpecialistProfile;
 import com.soupulsar.domain.model.vo.Money;
 import com.soupulsar.domain.model.vo.PaymentAmounts;
@@ -56,6 +57,18 @@ public class CreatePaymentUseCase {
         // PaymentRepository.save commits the local payment before the external call starts.
         // ProcessPaymentUseCase deliberately does not keep a transaction open across Asaas I/O.
         return processPaymentUseCase.execute(payment.getId());
+    }
+
+    public Payment createForBookingAttempt(BookingAttempt attempt, com.soupulsar.domain.model.enums.PaymentMethod paymentMethod) {
+        SpecialistProfile profile = getSpecialistProfile(attempt.getSpecialistId());
+        Money price = profile.getSessionPrice();
+        if (price == null || !price.isPositive()) {
+            throw new IllegalArgumentException("Specialist session price must be positive");
+        }
+        PaymentAmounts amounts = calculatePaymentAmounts(price, attempt.getClientId());
+        PaymentSplit split = calculatePaymentSplit(attempt.getSpecialistId(), profile, amounts);
+        return Payment.createForBookingAttempt(attempt.getId(), attempt.getSpecialistId(), attempt.getClientId(),
+                amounts, split, paymentMethod);
     }
 
     private Payment createPayment(CreatePaymentRequest request, UUID clientId, SpecialistProfile profile) {

@@ -40,6 +40,13 @@ public class Session {
                 .build();
     }
 
+    public static Session confirmed(UUID specialistId, UUID clientId, LocalDateTime startAt, LocalDateTime endAt) {
+        if (specialistId == null || clientId == null || startAt == null || endAt == null || !endAt.isAfter(startAt)) {
+            throw new IllegalArgumentException("Invalid confirmed session data");
+        }
+        return new Session(UUID.randomUUID(), specialistId, clientId, startAt, endAt, SessionStatus.CONFIRMED);
+    }
+
     public static Session restore(UUID sessionId, UUID specialistId, UUID clientId, LocalDateTime startAt, LocalDateTime endAt, SessionStatus status) {
         return new Session(sessionId, specialistId, clientId, startAt, endAt, status);
     }

@@ -30,10 +30,15 @@ public class AsaasPaymentGateway implements PaymentGateway {
 
     @Override
     public ExternalPaymentResult processPayment(Payment payment, ClientProfile client, SpecialistProfile specialist, Session session) {
+        return processPayment(payment, client, specialist, session.getStartAt());
+    }
+
+    @Override
+    public ExternalPaymentResult processPayment(Payment payment, ClientProfile client, SpecialistProfile specialist, java.time.LocalDateTime appointmentStart) {
 
         try {
             var split = buildPaymentSplitRequest(payment, specialist);
-            var paymentRequest = buildPaymentRequest(payment, client, split, session);
+            var paymentRequest = buildPaymentRequest(payment, client, split, appointmentStart);
             var paymentResponse = asaasSdk.createPayment(paymentRequest);
             return new ExternalPaymentResult(paymentResponse.id(), paymentResponse.invoiceUrl());
         }
@@ -82,9 +87,29 @@ public class AsaasPaymentGateway implements PaymentGateway {
         }
     }
 
-    private PaymentSaveRequestDto buildPaymentRequest(Payment payment, ClientProfile client, PaymentSplitRequestDto split, Session session) {
+    @Override
+    public void cancelPayment(String paymentExternalPaymentId) {
+        asaasSdk.cancelPayment(paymentExternalPaymentId);
+    }
 
-        LocalDate dueDate = session.getStartAt().minusHours(24).toLocalDate();
+    @Override
+    public String retrievePaymentStatus(String paymentExternalPaymentId) {
+        return asaasSdk.retrieveSinglePayment(paymentExternalPaymentId).status();
+    }
+
+    @Override
+    public boolean isPaymentRefunded(String paymentExternalPaymentId) {
+        return asaasSdk.retrieveSinglePayment(paymentExternalPaymentId).refunded();
+    }
+
+    @Override
+    public boolean hasRefundOperation(String paymentExternalPaymentId) {
+        return asaasSdk.retrieveSinglePayment(paymentExternalPaymentId).hasRefundOperation();
+    }
+
+    private PaymentSaveRequestDto buildPaymentRequest(Payment payment, ClientProfile client, PaymentSplitRequestDto split, java.time.LocalDateTime appointmentStart) {
+
+        LocalDate dueDate = appointmentStart.minusHours(24).toLocalDate();
         if (dueDate.isBefore(LocalDate.now(clock))) {
             dueDate = LocalDate.now(clock).plusDays(1);
         }
