@@ -49,7 +49,8 @@ public class AsaasClientImpl implements AsaasClient {
                 : response.getData().stream()
                         .map(payment -> new PaymentDetailResponse(
                                 payment.getId(),
-                                payment.getInvoiceUrl() != null ? payment.getInvoiceUrl() : payment.getPaymentLink()
+                                payment.getInvoiceUrl() != null ? payment.getInvoiceUrl() : payment.getPaymentLink(),
+                                payment.getStatus() == null ? null : payment.getStatus().getValue(), false, false
                         ))
                         .toList();
     }
@@ -58,10 +59,19 @@ public class AsaasClientImpl implements AsaasClient {
     public PaymentDetailResponse retrieveSinglePayment(String paymentExternalReference) {
 
         var response = asaasSdk.payment.retrieveASinglePayment(paymentExternalReference);
-        return new PaymentDetailResponse(response.getId(), response.getPaymentLink());
+        boolean refunded = response.getRefunds() != null && response.getRefunds().stream()
+                .anyMatch(refund -> refund.getStatus() != null && "DONE".equalsIgnoreCase(refund.getStatus().getValue()));
+        boolean hasRefundOperation = response.getRefunds() != null && !response.getRefunds().isEmpty();
+        return new PaymentDetailResponse(response.getId(), response.getPaymentLink(),
+                response.getStatus() == null ? null : response.getStatus().getValue(), refunded, hasRefundOperation);
     }
     @Override
     public void refundPayment(String paymentExternalReference, PaymentRefundRequestDto refundRequest) {
         asaasSdk.payment.refundPayment(paymentExternalReference, refundRequest);
+    }
+
+    @Override
+    public void cancelPayment(String paymentExternalPaymentId) {
+        asaasSdk.payment.deletePayment(paymentExternalPaymentId);
     }
 }

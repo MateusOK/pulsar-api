@@ -8,6 +8,8 @@ import com.soupulsar.domain.model.session.Session;
 import com.soupulsar.domain.repository.AvailabilityBlockRepository;
 import com.soupulsar.domain.repository.AvailabilityRepository;
 import com.soupulsar.domain.repository.SessionRepository;
+import com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository;
+import com.soupulsar.infrastructure.persistence.entity.booking.ScheduleOccupancyEntity;
 import lombok.RequiredArgsConstructor;
 
 import java.time.Clock;
@@ -28,6 +30,7 @@ public class GetDailyAvailabilityUseCase {
     private final SessionRepository sessionRepository;
     private final AvailabilityRepository availabilityRepository;
     private final AvailabilityBlockRepository availabilityBlockRepository;
+    private final ScheduleOccupancyJpaRepository occupancyRepository;
     private final Clock clock;
 
     public DailyAvailabilityResponse execute(UUID specialistId, LocalDate date) {
@@ -36,9 +39,11 @@ public class GetDailyAvailabilityUseCase {
         if (availabilities.isEmpty()) return new DailyAvailabilityResponse(date, List.of());
 
         List<Session> sessions = sessionRepository.findBySpecialistIdAndDate(specialistId, date);
+        List<ScheduleOccupancyEntity> occupancies = occupancyRepository.findActiveOverlapping(
+                specialistId, date.atStartOfDay(), date.plusDays(1).atStartOfDay());
         List<AvailabilityBlock> availabilityBlocks = availabilityBlockRepository.findAllBySpecialistId(specialistId);
 
-        List<TimeSlot> timeSlots = generateTimeSlots(availabilities, sessions, availabilityBlocks, date);
+        List<TimeSlot> timeSlots = generateTimeSlots(availabilities, sessions, occupancies, availabilityBlocks, date);
         LocalDateTime now = LocalDateTime.now(clock);
         timeSlots = timeSlots.stream()
                 .filter(timeSlot -> LocalDateTime.of(date, timeSlot.start()).isAfter(now))
@@ -51,6 +56,7 @@ public class GetDailyAvailabilityUseCase {
     private List<TimeSlot> generateTimeSlots(
             List<Availability> availabilities,
             List<Session> sessions,
+            List<ScheduleOccupancyEntity> occupancies,
             List<AvailabilityBlock> availabilityBlocks,
             LocalDate date
     ) {
@@ -77,6 +83,15 @@ public class GetDailyAvailabilityUseCase {
                     LocalTime sessionEndWithBuffer = sessionEnd.plus(BREAK_INTERVAL);
 
                     return slotStart.isBefore(sessionEndWithBuffer) && slotEnd.isAfter(sessionStartWithBuffer);
+                });
+                isBooked = isBooked || occupancies.stream().anyMatch(occupancy -> {
+                    LocalDateTime occupiedStart = occupancy.getStartAt();
+                    LocalDateTime occupiedEnd = occupancy.getEndAt();
+                    if ("CONFIRMED".equals(occupancy.getStatus())) {
+                        occupiedStart = occupiedStart.minus(BREAK_INTERVAL);
+                        occupiedEnd = occupiedEnd.plus(BREAK_INTERVAL);
+                    }
+                    return slotStartAt.isBefore(occupiedEnd) && slotEndAt.isAfter(occupiedStart);
                 });
 
                 if (!isBlocked) {

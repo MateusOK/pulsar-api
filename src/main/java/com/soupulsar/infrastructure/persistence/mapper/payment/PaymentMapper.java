@@ -13,6 +13,7 @@ public class PaymentMapper {
         return PaymentEntity.builder()
                 .id(payment.getId())
                 .sessionId(payment.getSessionId())
+                .bookingAttemptId(payment.getBookingAttemptId())
                 .specialistId(payment.getSpecialistId())
                 .clientId(payment.getClientId())
                 .externalPaymentId(payment.getExternalPaymentId())
@@ -23,6 +24,7 @@ public class PaymentMapper {
                 .paymentStatus(payment.getPaymentStatus())
                 .paidAt(payment.getPaidAt())
                 .refundedAt(payment.getRefundedAt())
+                .externalCreationMayHaveStartedAt(payment.getExternalCreationMayHaveStartedAt())
                 .build();
     }
 
@@ -32,6 +34,7 @@ public class PaymentMapper {
         return Payment.restore(
                 entity.getId(),
                 entity.getSessionId(),
+                entity.getBookingAttemptId(),
                 entity.getSpecialistId(),
                 entity.getClientId(),
                 entity.getExternalPaymentId(),
@@ -41,7 +44,8 @@ public class PaymentMapper {
                 entity.getPaymentMethod(),
                 entity.getPaymentStatus(),
                 entity.getPaidAt(),
-                entity.getRefundedAt()
+                entity.getRefundedAt(),
+                entity.getExternalCreationMayHaveStartedAt()
         );
     }
 }

@@ -15,4 +15,5 @@ public interface AsaasClient {
     List<PaymentDetailResponse> findPaymentsByExternalReference(String externalReference);
     PaymentDetailResponse retrieveSinglePayment(String paymentExternalReference);
     void refundPayment(String paymentExternalReference, PaymentRefundRequestDto refundRequest);
+    void cancelPayment(String paymentExternalPaymentId);
 }

@@ -61,6 +61,12 @@ class ProcessPaymentUseCaseTest {
     @Mock
     private SessionRepository sessionRepository;
 
+    @Mock
+    private com.soupulsar.infrastructure.persistence.repository.BookingAttemptJpaRepository bookingAttemptRepository;
+
+    @Mock
+    private PaymentStateService paymentStateService;
+
     @InjectMocks
     private ProcessPaymentUseCase useCase;
 
@@ -92,16 +98,14 @@ class ProcessPaymentUseCaseTest {
         when(specialistProfile.canReceivePayments()).thenReturn(true);
         when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.of(session));
         when(paymentGateway.findPaymentByExternalReference(payment.getId().toString())).thenReturn(Optional.empty());
+        when(paymentStateService.markExternalCreationMayHaveStarted(payment.getId())).thenReturn(true);
         when(paymentGateway.processPayment(payment, clientProfile, specialistProfile, session)).thenReturn(externalResult);
 
         PaymentProcessedResponse response = useCase.execute(payment.getId());
 
         assertEquals(payment.getId(), response.paymentId());
         assertEquals(paymentUrl, response.paymentUrl());
-        ArgumentCaptor<Payment> savedPayment = ArgumentCaptor.forClass(Payment.class);
-        verify(paymentRepository).save(savedPayment.capture());
-        assertEquals("external-payment-123", savedPayment.getValue().getExternalPaymentId());
-        assertEquals(paymentUrl, savedPayment.getValue().getPaymentLink());
+        verify(paymentStateService).recordExternalPending(payment.getId(), externalResult);
         verify(customerGateway, never()).ensureCustomerExists(user, clientProfile);
     }
 
@@ -126,11 +130,39 @@ class ProcessPaymentUseCaseTest {
 
         assertEquals(payment.getId(), response.paymentId());
         assertEquals(paymentUrl, response.paymentUrl());
+        verify(paymentStateService).recordExternalPending(payment.getId(), existingResult);
         verify(paymentGateway, never()).processPayment(
                 eq(payment),
                 any(ClientProfile.class),
                 any(SpecialistProfile.class),
                 any(Session.class)
         );
+    }
+
+    @Test
+    void refusesAnotherExternalCreateWhenCreationMayAlreadyBeInFlight() {
+        UUID sessionId = UUID.randomUUID();
+        UUID specialistId = UUID.randomUUID();
+        UUID clientId = UUID.randomUUID();
+        Payment payment = Payment.create(sessionId, specialistId, clientId,
+                new PaymentAmounts(new Money(new BigDecimal("100.00")), Money.zero()),
+                new PaymentSplit(new Money(new BigDecimal("10.00")), new Money(new BigDecimal("90.00"))),
+                PaymentMethod.CREDIT_CARD);
+        User user = mock(User.class);
+        ClientProfile clientProfile = mock(ClientProfile.class);
+        SpecialistProfile specialistProfile = mock(SpecialistProfile.class);
+        Session session = mock(Session.class);
+        when(paymentRepository.findById(payment.getId())).thenReturn(Optional.of(payment));
+        when(paymentGateway.findPaymentByExternalReference(payment.getId().toString())).thenReturn(Optional.empty());
+        when(userRepository.findById(clientId)).thenReturn(Optional.of(user));
+        when(clientProfileRepository.findById(clientId)).thenReturn(Optional.of(clientProfile));
+        when(clientProfile.hasExternalCustomerId()).thenReturn(true);
+        when(specialistProfileRepository.findById(specialistId)).thenReturn(Optional.of(specialistProfile));
+        when(specialistProfile.canReceivePayments()).thenReturn(true);
+        when(sessionRepository.findBySessionId(sessionId)).thenReturn(Optional.of(session));
+        when(paymentStateService.markExternalCreationMayHaveStarted(payment.getId())).thenReturn(false);
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> useCase.execute(payment.getId()));
+        verify(paymentGateway, never()).processPayment(eq(payment), any(ClientProfile.class), any(SpecialistProfile.class), any(Session.class));
     }
 }
