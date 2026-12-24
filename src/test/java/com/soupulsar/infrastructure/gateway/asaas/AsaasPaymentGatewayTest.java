@@ -10,18 +10,21 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.soupulsar.test.factory.TestDomainFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.time.Clock;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import org.mockito.ArgumentCaptor;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class AsaasPaymentGatewayTest {
 
     @Mock
@@ -71,5 +74,24 @@ class AsaasPaymentGatewayTest {
         when(asaasClient.retrieveSinglePayment("ref-2")).thenThrow(new RuntimeException("sdk fail"));
         RuntimeException ex = assertThrows(RuntimeException.class, () -> gateway.retrieveSinglePaymentLink("ref-2"));
         assertEquals("sdk fail", ex.getCause() != null ? ex.getCause().getMessage() : ex.getMessage());
+    }
+
+    @Test
+    void paymentCreationFailureLogsSafeDiagnosticFields(CapturedOutput output) {
+        var sessionId = UUID.randomUUID();
+        var specialistId = UUID.randomUUID();
+        var clientId = UUID.randomUUID();
+        var payment = TestDomainFactory.simplePayment(sessionId, specialistId, clientId);
+        var specialist = TestDomainFactory.specialist(specialistId, "wallet-1");
+        var client = TestDomainFactory.clientWithExternal(clientId, "cust-1");
+        var session = TestDomainFactory.futureSession(specialistId, clientId);
+        when(asaasClient.createPayment(any())).thenThrow(new IllegalArgumentException("sensitive-response-content"));
+
+        assertThrows(RuntimeException.class, () -> gateway.processPayment(payment, client, specialist, session));
+
+        assertTrue(output.toString().contains("paymentId=" + payment.getId()));
+        assertTrue(output.toString().contains("exceptionType=IllegalArgumentException"));
+        assertTrue(output.toString().contains("phase=http_request"));
+        assertFalse(output.toString().contains("sensitive-response-content"));
     }
 }
