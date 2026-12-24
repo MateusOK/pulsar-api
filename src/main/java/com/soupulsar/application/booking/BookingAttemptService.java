@@ -21,6 +21,7 @@ import com.soupulsar.domain.model.payment.Payment;
 import com.soupulsar.domain.model.enums.PaymentMethod;
 import com.soupulsar.domain.model.enums.PaymentStatus;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class BookingAttemptService {
     private final BookingAttemptJpaRepository attemptRepository;
     private final ScheduleOccupancyJpaRepository occupancyRepository;
@@ -68,6 +70,8 @@ public class BookingAttemptService {
             if (!attempt.getRequestHash().equals(requestHash)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Idempotency-Key was used with different booking data");
             }
+            log.info("Reusing booking attempt for idempotent request: bookingAttemptId={}, status={}",
+                    attempt.getId(), attempt.getStatus());
             return response(attempt);
         }
 
@@ -92,6 +96,7 @@ public class BookingAttemptService {
         attempt.setIdempotencyKey(idempotencyKey);
         attempt.setRequestHash(requestHash);
         attemptRepository.save(attempt);
+        log.info("Booking attempt created in transaction: bookingAttemptId={}, status={}", attemptId, attempt.getStatus());
 
         ScheduleOccupancyEntity occupancy = new ScheduleOccupancyEntity();
         occupancy.setId(UUID.randomUUID());
@@ -119,6 +124,8 @@ public class BookingAttemptService {
         job.setCreatedAt(now);
         job.setUpdatedAt(now);
         jobRepository.save(job);
+        log.info("Payment processing job queued in transaction: bookingAttemptId={}, paymentId={}, jobId={}",
+                attemptId, payment.getId(), job.getId());
         return new BookingAttemptResponse(attemptId, payment.getId(), null, BookingAttemptStatus.PENDING_PAYMENT,
                 PaymentStatus.CREATED, null, attempt.getExpiresAt());
     }

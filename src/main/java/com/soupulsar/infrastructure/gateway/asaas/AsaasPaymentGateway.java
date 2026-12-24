@@ -1,5 +1,6 @@
 package com.soupulsar.infrastructure.gateway.asaas;
 
+import com.asaas.apisdk.exceptions.ApiError;
 import com.asaas.apisdk.models.PaymentRefundRequestDto;
 import com.asaas.apisdk.models.PaymentSaveRequestBillingType;
 import com.asaas.apisdk.models.PaymentSaveRequestDto;
@@ -35,32 +36,46 @@ public class AsaasPaymentGateway implements PaymentGateway {
 
     @Override
     public ExternalPaymentResult processPayment(Payment payment, ClientProfile client, SpecialistProfile specialist, java.time.LocalDateTime appointmentStart) {
-
+        long startedAt = System.nanoTime();
+        String phase = "request_preparation";
         try {
             var split = buildPaymentSplitRequest(payment, specialist);
             var paymentRequest = buildPaymentRequest(payment, client, split, appointmentStart);
+            phase = "http_request";
+            log.info("Asaas payment creation started: paymentId={}", payment.getId());
             var paymentResponse = asaasSdk.createPayment(paymentRequest);
+            log.info("Asaas payment creation succeeded: paymentId={}, externalPaymentId={}, durationMs={}",
+                    payment.getId(), paymentResponse.id(), elapsedMillis(startedAt));
             return new ExternalPaymentResult(paymentResponse.id(), paymentResponse.invoiceUrl());
         }
         catch (Exception e) {
-            log.error("Failed to process payment in Asaas for payment {}", payment.getId(), e);
+            log.error("Asaas payment creation failed: paymentId={}, phase={}, exceptionType={}, httpStatus={}, durationMs={}",
+                    payment.getId(), phase, e.getClass().getSimpleName(), httpStatus(e), elapsedMillis(startedAt));
             throw new RuntimeException("Failed to process payment in Asaas", e);
         }
     }
 
     @Override
     public Optional<ExternalPaymentResult> findPaymentByExternalReference(String externalReference) {
+        long startedAt = System.nanoTime();
+        int matchCount = -1;
         try {
+            log.info("Asaas payment reconciliation started: externalReference={}", externalReference);
             List<com.soupulsar.infrastructure.gateway.asaas.dto.PaymentDetailResponse> matches =
                     asaasSdk.findPaymentsByExternalReference(externalReference);
+            matchCount = matches.size();
             if (matches.size() > 1) {
                 throw new IllegalStateException("Multiple Asaas payments found for external reference " + externalReference);
             }
-            return matches.stream()
+            Optional<ExternalPaymentResult> result = matches.stream()
                     .findFirst()
                     .map(payment -> new ExternalPaymentResult(payment.id(), payment.paymentLink()));
+            log.info("Asaas payment reconciliation completed: externalReference={}, matchCount={}, found={}, durationMs={}",
+                    externalReference, matchCount, result.isPresent(), elapsedMillis(startedAt));
+            return result;
         } catch (Exception e) {
-            log.error("Failed to find Asaas payment for external reference {}", externalReference, e);
+            log.error("Asaas payment reconciliation failed: externalReference={}, matchCount={}, exceptionType={}, httpStatus={}, durationMs={}",
+                    externalReference, matchCount, e.getClass().getSimpleName(), httpStatus(e), elapsedMillis(startedAt));
             throw new RuntimeException("Failed to find payment in Asaas by external reference", e);
         }
     }
@@ -135,5 +150,18 @@ public class AsaasPaymentGateway implements PaymentGateway {
                 .value(amount)
                 .description("Session cancelled by specialist.")
                 .build();
+    }
+
+    private Integer httpStatus(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ApiError apiError) {
+                return apiError.getStatus();
+            }
+        }
+        return null;
+    }
+
+    private long elapsedMillis(long startedAt) {
+        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
     }
 }

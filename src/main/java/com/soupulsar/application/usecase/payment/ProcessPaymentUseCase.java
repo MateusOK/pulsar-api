@@ -35,9 +35,11 @@ public class ProcessPaymentUseCase {
 
     public PaymentProcessedResponse execute(UUID paymentId) {
         Payment payment = getPayment(paymentId);
+        log.info("Payment processing started: paymentId={}, paymentStatus={}", paymentId, payment.getPaymentStatus());
 
         if (payment.isPending() && payment.hasExternalPaymentId()) {
-            log.info("Payment {} is already processed externally. Returning existing link.", paymentId);
+            log.info("Payment already has an external payment: paymentId={}, externalPaymentId={}",
+                    paymentId, payment.getExternalPaymentId());
             return new PaymentProcessedResponse(paymentId, payment.getPaymentLink());
         }
 
@@ -61,15 +63,18 @@ public class ProcessPaymentUseCase {
     private Optional<PaymentProcessedResponse> recoverExistingExternalPayment(Payment payment) {
         // The Asaas create response may have been lost after the charge was created.
         // Reconcile by our stable local UUID before issuing another create request.
+        log.info("Checking Asaas for an existing payment: paymentId={}", payment.getId());
         Optional<ExternalPaymentResult> existingPayment = paymentGateway
                 .findPaymentByExternalReference(payment.getId().toString());
         if (existingPayment.isEmpty()) {
+            log.info("No existing Asaas payment found; continuing with creation: paymentId={}", payment.getId());
             return Optional.empty();
         }
 
         ExternalPaymentResult result = existingPayment.get();
         saveAsPending(payment, result);
-        log.info("Recovered existing Asaas payment for local payment {}: {}", payment.getId(), result.externalReference());
+        log.info("Recovered existing Asaas payment: paymentId={}, externalPaymentId={}",
+                payment.getId(), result.externalReference());
         return Optional.of(new PaymentProcessedResponse(payment.getId(), result.paymentUrl()));
     }
 
@@ -93,14 +98,17 @@ public class ProcessPaymentUseCase {
         }
 
         validateSpecialistCanReceivePayments(specialistProfile);
-        ensureExternalCustomerExists(user, clientProfile);
+        ensureExternalCustomerExists(payment, user, clientProfile);
 
         if (!paymentStateService.markExternalCreationMayHaveStarted(payment.getId())) {
+            log.warn("External payment creation was not authorized because it may already be in progress: paymentId={}",
+                    payment.getId());
             throw new IllegalStateException("Payment creation may already be in progress; reconcile the Asaas payment before retrying");
         }
         ExternalPaymentResult externalResult = processPaymentSafely(payment, clientProfile, specialistProfile, appointmentStart, existingSession);
         saveAsPending(payment, externalResult);
-        log.info("Payment {} processed successfully. ExternalId: {}", payment.getId(), externalResult.externalReference());
+        log.info("Payment processing completed and external payment persisted: paymentId={}, externalPaymentId={}",
+                payment.getId(), externalResult.externalReference());
 
         return new PaymentProcessedResponse(payment.getId(), externalResult.paymentUrl());
     }
@@ -112,12 +120,14 @@ public class ProcessPaymentUseCase {
         }
     }
 
-    private void ensureExternalCustomerExists(User user, ClientProfile clientProfile) {
+    private void ensureExternalCustomerExists(Payment payment, User user, ClientProfile clientProfile) {
         if (!clientProfile.hasExternalCustomerId()) {
             log.info("Client {} does not have an external customer ID. Creating customer in payment gateway.", clientProfile.getUserId());
             String customerId = customerGateway.ensureCustomerExists(user, clientProfile);
             clientProfile.attachExternalCustomerId(customerId);
             clientProfileRepository.save(clientProfile);
+            log.info("Asaas customer linked to client for payment: paymentId={}, clientId={}",
+                    payment.getId(), clientProfile.getUserId());
         }
     }
 
@@ -139,9 +149,10 @@ public class ProcessPaymentUseCase {
     }
 
     private void markFailedIfRejectedByClient(Payment payment, RuntimeException exception) {
-        if (isConfirmedClientRejection(exception)) {
+        Integer httpStatus = confirmedClientRejectionStatus(exception);
+        if (httpStatus != null) {
             paymentStateService.recordDefinitiveCreationFailure(payment.getId());
-            log.info("Asaas rejected creation for payment {}", payment.getId());
+            log.info("Asaas definitively rejected payment creation: paymentId={}, httpStatus={}", payment.getId(), httpStatus);
         }
     }
 
@@ -149,14 +160,13 @@ public class ProcessPaymentUseCase {
         paymentStateService.recordExternalPending(payment.getId(), externalResult);
     }
 
-    private boolean isConfirmedClientRejection(Throwable error) {
+    private Integer confirmedClientRejectionStatus(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof ApiError apiError) {
-                return apiError.getStatus() != null
-                        && apiError.getStatus() >= 400
-                        && apiError.getStatus() < 500;
+                Integer status = apiError.getStatus();
+                return status != null && status >= 400 && status < 500 ? status : null;
             }
         }
-        return false;
+        return null;
     }
 }
