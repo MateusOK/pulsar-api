@@ -3,6 +3,7 @@ package com.soupulsar.application.usecase.payment;
 import com.soupulsar.infrastructure.persistence.entity.payment.PaymentProcessingJobEntity;
 import com.soupulsar.infrastructure.persistence.repository.PaymentProcessingJobJpaRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,6 +15,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class PaymentProcessingJobService {
     private final PaymentProcessingJobJpaRepository repository;
     private final Clock clock;
@@ -29,6 +31,8 @@ public class PaymentProcessingJobService {
             job.setLeaseToken(UUID.randomUUID());
             job.setLockedUntil(clock.instant().plus(Duration.ofMinutes(3)));
             job.setUpdatedAt(clock.instant());
+            log.info("Payment processing job claimed: jobId={}, paymentId={}, attempt={}, lockedUntil={}",
+                    job.getId(), job.getPaymentId(), job.getAttempts(), job.getLockedUntil());
         });
         return next;
     }
@@ -36,18 +40,28 @@ public class PaymentProcessingJobService {
     @Transactional
     public boolean complete(UUID id, UUID leaseToken) {
         var job = repository.findByIdForUpdate(id).orElseThrow();
-        if (!leaseToken.equals(job.getLeaseToken())) return false;
+        if (!leaseToken.equals(job.getLeaseToken())) {
+            log.warn("Payment processing job completion rejected due to stale lease: jobId={}, paymentId={}",
+                    job.getId(), job.getPaymentId());
+            return false;
+        }
         job.setStatus("SUCCEEDED");
         job.setLockedUntil(null);
         job.setLeaseToken(null);
         job.setUpdatedAt(clock.instant());
+        log.info("Payment processing job state changed: jobId={}, paymentId={}, status=SUCCEEDED, attempt={}",
+                job.getId(), job.getPaymentId(), job.getAttempts());
         return true;
     }
 
     @Transactional
     public boolean retry(UUID id, UUID leaseToken, String error) {
         var job = repository.findByIdForUpdate(id).orElseThrow();
-        if (!leaseToken.equals(job.getLeaseToken())) return false;
+        if (!leaseToken.equals(job.getLeaseToken())) {
+            log.warn("Payment processing job retry rejected due to stale lease: jobId={}, paymentId={}",
+                    job.getId(), job.getPaymentId());
+            return false;
+        }
         job.setStatus("PROCESSING_UNKNOWN");
         job.setLockedUntil(null);
         job.setLeaseToken(null);
@@ -60,18 +74,26 @@ public class PaymentProcessingJobService {
             job.setAvailableAt(clock.instant().plus(Duration.ofMinutes(Math.min(job.getAttempts(), 10))));
         }
         job.setUpdatedAt(clock.instant());
+        log.info("Payment processing job state changed: jobId={}, paymentId={}, status={}, attempt={}, availableAt={}",
+                job.getId(), job.getPaymentId(), job.getStatus(), job.getAttempts(), job.getAvailableAt());
         return true;
     }
 
     @Transactional
     public boolean fail(UUID id, UUID leaseToken, String error) {
         var job = repository.findByIdForUpdate(id).orElseThrow();
-        if (!leaseToken.equals(job.getLeaseToken())) return false;
+        if (!leaseToken.equals(job.getLeaseToken())) {
+            log.warn("Payment processing job failure rejected due to stale lease: jobId={}, paymentId={}",
+                    job.getId(), job.getPaymentId());
+            return false;
+        }
         job.setStatus("FAILED");
         job.setLockedUntil(null);
         job.setLeaseToken(null);
         job.setLastError(error);
         job.setUpdatedAt(clock.instant());
+        log.info("Payment processing job state changed: jobId={}, paymentId={}, status=FAILED, attempt={}",
+                job.getId(), job.getPaymentId(), job.getAttempts());
         return true;
     }
 }

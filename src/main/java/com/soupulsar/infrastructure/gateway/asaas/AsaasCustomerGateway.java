@@ -1,6 +1,6 @@
 package com.soupulsar.infrastructure.gateway.asaas;
 
-import com.asaas.apisdk.AsaasSdk;
+import com.asaas.apisdk.exceptions.ApiError;
 import com.asaas.apisdk.models.CustomerSaveRequestDto;
 import com.soupulsar.application.interfaces.CustomerGateway;
 import com.soupulsar.domain.model.client.ClientProfile;
@@ -20,18 +20,21 @@ public class AsaasCustomerGateway implements CustomerGateway {
 
     @Override
     public String ensureCustomerExists(User user, ClientProfile client) {
-
+        if (client.hasExternalCustomerId()) {
+            return client.getExternalCustomerId();
+        }
+        long startedAt = System.nanoTime();
         try {
-            if (client.hasExternalCustomerId()) {
-                return client.getExternalCustomerId();
-            }
-
             var request = buildCustomerRequest(user);
+            log.info("Asaas customer creation started: clientId={}", user.getUserId());
             var response = asaasSdk.createCustomer(request);
+            log.info("Asaas customer creation succeeded: clientId={}, durationMs={}",
+                    user.getUserId(), elapsedMillis(startedAt));
             return response.id();
 
         } catch (Exception e) {
-            log.error("Failed to ensure customer exists in Asaas for user {}", user.getUserId(), e);
+            log.error("Asaas customer creation failed: clientId={}, exceptionType={}, httpStatus={}, durationMs={}",
+                    user.getUserId(), e.getClass().getSimpleName(), httpStatus(e), elapsedMillis(startedAt));
             throw new FailedAsaasCustomerException("Failed to ensure customer exists in Asaas", e);
         }
     }
@@ -46,5 +49,18 @@ public class AsaasCustomerGateway implements CustomerGateway {
                 .postalCode(user.getAddress().getZipCode())
                 .externalReference(user.getUserId().toString())
                 .build();
+    }
+
+    private Integer httpStatus(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ApiError apiError) {
+                return apiError.getStatus();
+            }
+        }
+        return null;
+    }
+
+    private long elapsedMillis(long startedAt) {
+        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
     }
 }

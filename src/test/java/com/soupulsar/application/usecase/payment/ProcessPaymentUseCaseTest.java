@@ -20,6 +20,8 @@ import com.soupulsar.domain.repository.SpecialistProfileRepository;
 import com.soupulsar.domain.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -30,6 +32,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -37,7 +41,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class ProcessPaymentUseCaseTest {
 
     @Mock
@@ -110,7 +114,7 @@ class ProcessPaymentUseCaseTest {
     }
 
     @Test
-    void recoversExistingAsaasPaymentWithoutCreatingDuplicate() {
+    void recoversExistingAsaasPaymentWithoutCreatingDuplicate(CapturedOutput output) {
         Payment payment = Payment.create(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -130,6 +134,9 @@ class ProcessPaymentUseCaseTest {
 
         assertEquals(payment.getId(), response.paymentId());
         assertEquals(paymentUrl, response.paymentUrl());
+        assertTrue(output.toString().contains("Payment processing started: paymentId=" + payment.getId()));
+        assertTrue(output.toString().contains("externalPaymentId=external-payment-recovered"));
+        assertFalse(output.toString().contains(paymentUrl));
         verify(paymentStateService).recordExternalPending(payment.getId(), existingResult);
         verify(paymentGateway, never()).processPayment(
                 eq(payment),
