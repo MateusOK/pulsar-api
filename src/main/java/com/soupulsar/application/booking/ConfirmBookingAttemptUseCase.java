@@ -1,5 +1,6 @@
 package com.soupulsar.application.booking;
 
+import com.soupulsar.domain.event.SessionConfirmedEvent;
 import com.soupulsar.domain.model.enums.BookingAttemptStatus;
 import com.soupulsar.domain.model.enums.PaymentStatus;
 import com.soupulsar.domain.model.session.Session;
@@ -8,6 +9,7 @@ import com.soupulsar.domain.repository.SessionRepository;
 import com.soupulsar.infrastructure.persistence.repository.BookingAttemptJpaRepository;
 import com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,7 @@ public class ConfirmBookingAttemptUseCase {
     private final PaymentRepository payments;
     private final ScheduleOccupancyJpaRepository occupancies;
     private final SessionRepository sessions;
+    private final ApplicationEventPublisher eventPublisher;
     private final java.time.Clock clock;
 
     @Transactional
@@ -69,6 +72,7 @@ public class ConfirmBookingAttemptUseCase {
         payment.confirmBookingSession(session.getSessionId(), externalPaymentId,
                 financialConfirmedAt == null ? clock.instant() : financialConfirmedAt);
         payments.save(payment);
+        eventPublisher.publishEvent(new SessionConfirmedEvent(session));
         return session.getSessionId();
     }
 }
