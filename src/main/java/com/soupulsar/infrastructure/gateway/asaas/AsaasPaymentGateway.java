@@ -1,6 +1,7 @@
 package com.soupulsar.infrastructure.gateway.asaas;
 
 import com.asaas.apisdk.exceptions.ApiError;
+import com.asaas.apisdk.models.PaymentCallbackRequestDto;
 import com.asaas.apisdk.models.PaymentRefundRequestDto;
 import com.asaas.apisdk.models.PaymentSaveRequestBillingType;
 import com.asaas.apisdk.models.PaymentSaveRequestDto;
@@ -12,22 +13,38 @@ import com.soupulsar.domain.model.payment.Payment;
 import com.soupulsar.domain.model.session.Session;
 import com.soupulsar.domain.model.specialist.SpecialistProfile;
 import com.soupulsar.infrastructure.gateway.asaas.client.AsaasClient;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class AsaasPaymentGateway implements PaymentGateway {
 
     private final AsaasClient asaasSdk;
     private final Clock clock;
+    private final String frontendBaseUrl;
+
+    public AsaasPaymentGateway(AsaasClient asaasSdk, Clock clock,
+                               @Value("${app.frontend.url}") String frontendBaseUrl) {
+        if (frontendBaseUrl == null || frontendBaseUrl.isBlank()) {
+            throw new IllegalArgumentException("app.frontend.url must not be null or blank");
+        }
+        String normalizedBaseUrl = frontendBaseUrl.trim().replaceFirst("/+$", "");
+        if (normalizedBaseUrl.isEmpty()) {
+            throw new IllegalArgumentException("app.frontend.url must not be blank");
+        }
+        this.asaasSdk = asaasSdk;
+        this.clock = clock;
+        this.frontendBaseUrl = normalizedBaseUrl;
+    }
 
     @Override
     public ExternalPaymentResult processPayment(Payment payment, ClientProfile client, SpecialistProfile specialist, Session session) {
@@ -128,14 +145,17 @@ public class AsaasPaymentGateway implements PaymentGateway {
         if (dueDate.isBefore(LocalDate.now(clock))) {
             dueDate = LocalDate.now(clock).plusDays(1);
         }
-        return PaymentSaveRequestDto.builder()
+        var requestBuilder = PaymentSaveRequestDto.builder()
                 .customer(client.getExternalCustomerId())
                 .billingType(PaymentSaveRequestBillingType.fromValue(payment.getPaymentMethod().toString()))
                 .value(payment.getAmounts().getFinalAmount().toDouble())
                 .externalReference(payment.getId().toString())
                 .split(List.of(split))
-                .dueDate(dueDate.toString())
-                .build();
+                .dueDate(dueDate.toString());
+        if (payment.getBookingAttemptId() != null) {
+            requestBuilder.callback(buildPaymentCallbackRequest(payment.getBookingAttemptId()));
+        }
+        return requestBuilder.build();
     }
 
     private PaymentSplitRequestDto buildPaymentSplitRequest(Payment payment, SpecialistProfile specialist) {
@@ -149,6 +169,19 @@ public class AsaasPaymentGateway implements PaymentGateway {
         return PaymentRefundRequestDto.builder()
                 .value(amount)
                 .description("Session cancelled by specialist.")
+                .build();
+    }
+
+    private PaymentCallbackRequestDto buildPaymentCallbackRequest(UUID bookingAttemptId) {
+        String successUrl = UriComponentsBuilder.fromUriString(frontendBaseUrl)
+                .path("/payment/return")
+                .queryParam("attemptId", bookingAttemptId)
+                .build()
+                .encode()
+                .toUriString();
+        return PaymentCallbackRequestDto.builder()
+                .successUrl(successUrl)
+                .autoRedirect(true)
                 .build();
     }
 
