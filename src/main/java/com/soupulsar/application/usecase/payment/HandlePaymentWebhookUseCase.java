@@ -11,12 +11,14 @@ import com.soupulsar.domain.model.payment.WebhookEvent;
 import com.soupulsar.domain.repository.PaymentRepository;
 import com.soupulsar.domain.repository.WebhookEventRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
 
 @RequiredArgsConstructor
+@Slf4j
 public class HandlePaymentWebhookUseCase {
 
     private final WebhookEventRepository webhookEventRepository;
@@ -62,6 +64,11 @@ public class HandlePaymentWebhookUseCase {
         if (event == GatewayPaymentEvent.PAID) {
             Payment payment = findBookingPayment(localPaymentReference, externalPaymentId);
             if (payment != null && payment.getBookingAttemptId() != null) {
+                if (payment.getPaymentStatus() == PaymentStatus.REFUNDED) {
+                    log.warn("Ignoring payment confirmation for already refunded booking payment: paymentId={}",
+                            payment.getId());
+                    return;
+                }
                 try {
                     confirmBookingAttemptUseCase.execute(payment.getId(), externalPaymentId, confirmedDate,
                             paymentConfirmedEventCreatedAt);
@@ -126,8 +133,21 @@ public class HandlePaymentWebhookUseCase {
                 return true;
             }
             case OVERDUE -> {
-                payment.markAsOverdue();
-                return true;
+                return switch (payment.getPaymentStatus()) {
+                    case PENDING -> {
+                        payment.markAsOverdue();
+                        yield true;
+                    }
+                    case OVERDUE, PAID, FAILED, REFUNDED, REFUND_PENDING, CANCELLED -> {
+                        log.warn("Ignoring out-of-order overdue webhook: paymentId={}, paymentStatus={}",
+                                payment.getId(), payment.getPaymentStatus());
+                        yield false;
+                    }
+                    case CREATED -> {
+                        payment.markAsOverdue();
+                        yield false;
+                    }
+                };
             }
             case FAILED -> {
                 payment.markAsFailed();
