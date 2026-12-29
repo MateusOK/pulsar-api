@@ -1,6 +1,7 @@
 package com.soupulsar.application.booking;
 
 import com.soupulsar.domain.model.enums.*;
+import com.soupulsar.domain.event.SessionConfirmedEvent;
 import com.soupulsar.domain.model.payment.Payment;
 import com.soupulsar.domain.model.vo.*;
 import com.soupulsar.domain.repository.PaymentRepository;
@@ -10,6 +11,7 @@ import com.soupulsar.infrastructure.persistence.entity.booking.ScheduleOccupancy
 import com.soupulsar.infrastructure.persistence.repository.BookingAttemptJpaRepository;
 import com.soupulsar.infrastructure.persistence.repository.ScheduleOccupancyJpaRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.*;
@@ -17,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -25,6 +28,7 @@ class ConfirmBookingAttemptUseCaseTest {
     private final PaymentRepository payments = mock(PaymentRepository.class);
     private final ScheduleOccupancyJpaRepository occupancies = mock(ScheduleOccupancyJpaRepository.class);
     private final SessionRepository sessions = mock(SessionRepository.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
 
     @Test
     void delayedWebhookConfirmsWhenAsaasTimestampIsBeforeExpiry() {
@@ -35,7 +39,7 @@ class ConfirmBookingAttemptUseCaseTest {
         when(payments.findByIdForUpdate(f.paymentId)).thenReturn(Optional.of(f.payment));
         when(occupancies.findByBookingAttemptIdForUpdate(f.attemptId)).thenReturn(Optional.of(f.occupancy));
         when(sessions.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        var useCase = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions,
+        var useCase = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions, eventPublisher,
                 Clock.fixed(Instant.parse("2026-12-22T17:17:00Z"), ZoneOffset.UTC));
 
         UUID sessionId = useCase.execute(f.paymentId, "asaas-1", "2026-12-22T14:14:00-03:00");
@@ -46,6 +50,12 @@ class ConfirmBookingAttemptUseCaseTest {
         assertEquals(sessionId, f.payment.getSessionId());
         assertEquals(PaymentStatus.PAID, f.payment.getPaymentStatus());
         assertEquals(Instant.parse("2026-12-22T17:14:00Z"), f.payment.getPaidAt());
+        var eventCaptor = forClass(SessionConfirmedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertEquals(sessionId, eventCaptor.getValue().sessionId());
+        assertEquals(f.attempt.getSpecialistId(), eventCaptor.getValue().specialistId());
+        assertEquals(f.attempt.getClientId(), eventCaptor.getValue().clientId());
+        assertEquals(f.attempt.getStartAt(), eventCaptor.getValue().startAt());
     }
 
     @Test
@@ -57,7 +67,7 @@ class ConfirmBookingAttemptUseCaseTest {
         when(payments.findByIdForUpdate(active.paymentId)).thenReturn(Optional.of(active.payment));
         when(occupancies.findByBookingAttemptIdForUpdate(active.attemptId)).thenReturn(Optional.of(active.occupancy));
         when(sessions.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        var beforeExpiry = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions,
+        var beforeExpiry = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions, eventPublisher,
                 Clock.fixed(Instant.parse("2026-12-22T17:17:00Z"), ZoneOffset.UTC));
         assertNotNull(beforeExpiry.execute(active.paymentId, "asaas-2", null));
 
@@ -67,7 +77,7 @@ class ConfirmBookingAttemptUseCaseTest {
         when(payments.findById(expired.paymentId)).thenReturn(Optional.of(expired.payment));
         when(payments.findByIdForUpdate(expired.paymentId)).thenReturn(Optional.of(expired.payment));
         when(occupancies.findByBookingAttemptIdForUpdate(expired.attemptId)).thenReturn(Optional.of(expired.occupancy));
-        var afterExpiry = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions,
+        var afterExpiry = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions, eventPublisher,
                 Clock.fixed(Instant.parse("2026-12-22T17:17:00Z"), ZoneOffset.UTC));
         assertThrows(IllegalStateException.class, () -> afterExpiry.execute(expired.paymentId, "asaas-3", null));
     }
@@ -84,7 +94,7 @@ class ConfirmBookingAttemptUseCaseTest {
         when(payments.findByIdForUpdate(timely.paymentId)).thenReturn(Optional.of(timely.payment));
         when(occupancies.findByBookingAttemptIdForUpdate(timely.attemptId)).thenReturn(Optional.of(timely.occupancy));
         when(sessions.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        var useCase = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions,
+        var useCase = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions, eventPublisher,
                 Clock.fixed(Instant.parse("2026-12-22T17:20:00Z"), ZoneOffset.UTC));
 
         UUID sessionId = useCase.execute(timely.paymentId, "asaas-timely", "2026-12-22",
@@ -102,13 +112,31 @@ class ConfirmBookingAttemptUseCaseTest {
         when(payments.findById(late.paymentId)).thenReturn(Optional.of(late.payment));
         when(payments.findByIdForUpdate(late.paymentId)).thenReturn(Optional.of(late.payment));
         when(occupancies.findByBookingAttemptIdForUpdate(late.attemptId)).thenReturn(Optional.of(late.occupancy));
-        var useCase = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions,
+        var useCase = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions, eventPublisher,
                 Clock.fixed(Instant.parse("2026-12-22T17:20:00Z"), ZoneOffset.UTC));
 
         assertThrows(IllegalStateException.class, () -> useCase.execute(late.paymentId, "asaas-late",
                 "2026-12-22", "2026-12-22 14:16:00"));
         assertNull(late.attempt.getSessionId());
         assertEquals("EXPIRED", late.occupancy.getStatus());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void duplicateConfirmationReturnsExistingSessionWithoutPublishingAnotherEvent() {
+        Fixture f = fixture(BookingAttemptStatus.CONSUMED, "CONFIRMED", PaymentStatus.CREATED,
+                Instant.parse("2026-12-22T17:15:00Z"));
+        UUID existingSessionId = UUID.randomUUID();
+        f.attempt.setSessionId(existingSessionId);
+        f.payment.confirmBookingSession(existingSessionId, "asaas-existing", Instant.parse("2026-12-22T17:14:00Z"));
+        when(payments.findById(f.paymentId)).thenReturn(Optional.of(f.payment));
+        var useCase = new ConfirmBookingAttemptUseCase(attempts, payments, occupancies, sessions, eventPublisher,
+                Clock.fixed(Instant.parse("2026-12-22T17:17:00Z"), ZoneOffset.UTC));
+
+        assertEquals(existingSessionId, useCase.execute(f.paymentId, "asaas-existing", null));
+
+        verifyNoInteractions(eventPublisher);
+        verifyNoInteractions(sessions);
     }
 
     @Test

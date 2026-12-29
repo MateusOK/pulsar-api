@@ -2,6 +2,7 @@ package com.soupulsar.application.usecase.payment;
 
 import com.soupulsar.application.booking.ConfirmBookingAttemptUseCase;
 import com.soupulsar.application.session.ConfirmSessionUseCase;
+import com.soupulsar.application.dto.request.AsaasWebhookRequest;
 import com.soupulsar.domain.model.enums.GatewayPaymentEvent;
 import com.soupulsar.domain.model.enums.PaymentMethod;
 import com.soupulsar.domain.model.enums.PaymentStatus;
@@ -36,6 +37,24 @@ class HandlePaymentWebhookUseCaseTest {
     @Test
     void confirmsBookingAttemptByExternalPaymentIdWhenExternalReferenceIsMalformed() {
         assertBookingFallback("not-a-local-payment-uuid");
+    }
+
+    @Test
+    void acceptsRepeatedCompletedRefundWhenPaymentIsAlreadyRefunded() {
+        String externalPaymentId = "asaas-payment-456";
+        Payment payment = Payment.restore(UUID.randomUUID(), null, UUID.randomUUID(), UUID.randomUUID(),
+                externalPaymentId, "https://pay.test",
+                new PaymentAmounts(new Money(new BigDecimal("20")), Money.zero()),
+                new PaymentSplit(new Money(new BigDecimal("2")), new Money(new BigDecimal("18"))),
+                PaymentMethod.PIX, PaymentStatus.REFUNDED, null, null);
+        when(webhookEvents.existsByExternalEventId("refund-event-2")).thenReturn(false);
+        when(payments.findByExternalPaymentIdForUpdate(externalPaymentId)).thenReturn(Optional.of(payment));
+
+        useCase.execute("refund-event-2", externalPaymentId, null, GatewayPaymentEvent.REFUNDED,
+                List.of(new AsaasWebhookRequest.Refund("DONE")));
+
+        verify(webhookEvents).save(any());
+        verify(payments, never()).save(any());
     }
 
     private void assertBookingFallback(String localReference) {

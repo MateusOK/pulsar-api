@@ -135,6 +135,9 @@ public class HandlePaymentWebhookUseCase {
             }
             case REFUNDED -> {
                 if (hasCompletedRefund(refunds)) {
+                    if (payment.getPaymentStatus() == PaymentStatus.REFUNDED) {
+                        return false;
+                    }
                     payment.markAsRefunded();
                     return true;
                 }
